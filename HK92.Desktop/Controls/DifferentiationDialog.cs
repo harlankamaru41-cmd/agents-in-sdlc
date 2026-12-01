@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Text;
 using System.Windows.Forms;
+using HK92.Desktop.Data;
 using HK92.Desktop.Models;
 using HK92.Desktop.Services;
 
@@ -18,6 +19,7 @@ public sealed class DifferentiationDialog : Form
 
     private readonly DifferentiationAssistService _assistService = new();
     private readonly LessonPlanExportService _exportService = new();
+    private readonly Database _database = new();
 
     private readonly ComboBox _phaseBox = new();
     private readonly TextBox _topicBox = new();
@@ -53,7 +55,7 @@ public sealed class DifferentiationDialog : Form
         _classroomName = classroomName;
         _subjectName = subjectName;
         _grades = grades;
-        _dailyGrades = dailyGrades;
+        _dailyGrades = (dailyGrades is { Count: > 0 }) ? dailyGrades : _database.GetDailyGradeRowsForAnalysis(_period?.Id, _classroomName, _subjectName);
 
         Text = $"Analisis Diagnostik & LKPD Berdiferensiasi — {subjectName} ({classroomName})";
         Size = new Size(1060, 720);

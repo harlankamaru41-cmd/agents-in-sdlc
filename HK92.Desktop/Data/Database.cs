@@ -1,3 +1,5 @@
+using System.Globalization;
+using HK92.Desktop.Models;
 using Microsoft.Data.Sqlite;
 
 namespace HK92.Desktop.Data;
@@ -227,5 +229,113 @@ public sealed class Database
         command.Parameters.AddWithValue("$phone", phoneNumber?.Trim() ?? string.Empty);
         command.Parameters.AddWithValue("$id", studentId);
         command.ExecuteNonQuery();
+    }
+
+    public IReadOnlyList<DailyGradeRow> GetDailyGradeRowsForAnalysis(int? academicPeriodId, string classroomName, string subjectName)
+    {
+        var empty = new List<DailyGradeRow>();
+        if (academicPeriodId is null || string.IsNullOrWhiteSpace(classroomName) || string.IsNullOrWhiteSpace(subjectName))
+            return empty;
+
+        using var connection = OpenConnection();
+        int? classroomId = null;
+        using (var cmd = connection.CreateCommand())
+        {
+            cmd.CommandText = "SELECT Id FROM Classrooms WHERE Name = $name LIMIT 1;";
+            cmd.Parameters.AddWithValue("$name", classroomName.Trim());
+            var obj = cmd.ExecuteScalar();
+            if (obj is not null && obj != DBNull.Value)
+                classroomId = Convert.ToInt32(obj, CultureInfo.InvariantCulture);
+        }
+
+        int? subjectId = null;
+        using (var cmd = connection.CreateCommand())
+        {
+            cmd.CommandText = "SELECT Id FROM Subjects WHERE Name = $name LIMIT 1;";
+            cmd.Parameters.AddWithValue("$name", subjectName.Trim());
+            var obj = cmd.ExecuteScalar();
+            if (obj is not null && obj != DBNull.Value)
+                subjectId = Convert.ToInt32(obj, CultureInfo.InvariantCulture);
+        }
+
+        if (classroomId is null || subjectId is null)
+            return empty;
+
+        var meetingIds = new List<int>();
+        var meetingDates = new List<DateOnly>();
+        using (var cmd = connection.CreateCommand())
+        {
+            cmd.CommandText = "SELECT Id, MeetingDate FROM LessonMeetings WHERE AcademicPeriodId = $p AND ClassroomId = $c AND SubjectId = $s AND IsTeachingDay = 1 ORDER BY MeetingDate ASC;";
+            cmd.Parameters.AddWithValue("$p", academicPeriodId.Value);
+            cmd.Parameters.AddWithValue("$c", classroomId.Value);
+            cmd.Parameters.AddWithValue("$s", subjectId.Value);
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                if (DateOnly.TryParse(reader.GetString(1), CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
+                {
+                    meetingIds.Add(reader.GetInt32(0));
+                    meetingDates.Add(d);
+                }
+            }
+        }
+
+        if (meetingIds.Count == 0)
+            return empty;
+
+        var studentIds = new List<int>();
+        var studentNames = new List<string>();
+        var studentNumbers = new List<string?>();
+        using (var cmd = connection.CreateCommand())
+        {
+            cmd.CommandText = "SELECT s.Id, s.FullName, s.StudentNumber FROM Enrollments e INNER JOIN Students s ON s.Id = e.StudentId WHERE e.AcademicPeriodId = $p AND e.ClassroomId = $c AND s.IsActive = 1 ORDER BY s.FullName ASC;";
+            cmd.Parameters.AddWithValue("$p", academicPeriodId.Value);
+            cmd.Parameters.AddWithValue("$c", classroomId.Value);
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                studentIds.Add(reader.GetInt32(0));
+                studentNames.Add(reader.GetString(1));
+                studentNumbers.Add(reader.IsDBNull(2) ? null : reader.GetString(2));
+            }
+        }
+
+        var scoreMap = new Dictionary<string, decimal>();
+        using (var cmd = connection.CreateCommand())
+        {
+            cmd.CommandText = "SELECT ds.StudentId, ds.LessonMeetingId, ds.Score FROM DailyScores ds INNER JOIN LessonMeetings lm ON lm.Id = ds.LessonMeetingId WHERE lm.AcademicPeriodId = $p AND lm.ClassroomId = $c AND lm.SubjectId = $s AND lm.IsTeachingDay = 1;";
+            cmd.Parameters.AddWithValue("$p", academicPeriodId.Value);
+            cmd.Parameters.AddWithValue("$c", classroomId.Value);
+            cmd.Parameters.AddWithValue("$s", subjectId.Value);
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+                scoreMap[reader.GetInt32(0) + "_" + reader.GetInt32(1)] = Convert.ToDecimal(reader.GetDouble(2), CultureInfo.InvariantCulture);
+        }
+
+        var result = new List<DailyGradeRow>(studentIds.Count);
+        for (var i = 0; i < studentIds.Count; i++)
+        {
+            var dict = new Dictionary<DateOnly, decimal?>();
+            var values = new List<decimal>();
+            for (var m = 0; m < meetingIds.Count; m++)
+            {
+                var key = studentIds[i] + "_" + meetingIds[m];
+                if (scoreMap.TryGetValue(key, out var val))
+                {
+                    dict[meetingDates[m]] = val;
+                    values.Add(val);
+                }
+                else
+                {
+                    dict[meetingDates[m]] = null;
+                }
+            }
+
+            decimal? avg = values.Count > 0 ? Math.Round(values.Average(), 2) : null;
+            var formula = values.Count > 0 ? ("Rata-rata " + values.Count + " pertemuan") : "Belum ada nilai";
+            result.Add(new DailyGradeRow(studentIds[i], studentNames[i], studentNumbers[i], dict, avg, values.Count, formula));
+        }
+
+        return result;
     }
 }
