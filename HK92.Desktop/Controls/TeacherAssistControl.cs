@@ -396,14 +396,15 @@ public sealed class TeacherAssistControl : UserControl
         var toolbar = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 4,
+            ColumnCount = 5,
             RowCount = 1,
             Margin = new Padding(0, 0, 0, 6)
         };
         toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 138));
         toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 152));
-        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 105));
+        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 92));
+        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110));
         toolbar.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         _editorStatusLabel.Text = "Draf baru • Isi formulir di kiri lalu klik susun modul.";
@@ -457,6 +458,11 @@ public sealed class TeacherAssistControl : UserControl
         toolbar.Controls.Add(saveButton, 1, 0);
         toolbar.Controls.Add(exportWordButton, 2, 0);
         toolbar.Controls.Add(copyTextButton, 3, 0);
+        var p5Btn = new Button { Text = "Laporan P5", Dock = DockStyle.Fill, BackColor = Color.FromArgb(46, 125, 50), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand, Margin = new Padding(4, 0, 0, 0), Font = new Font("Segoe UI", 9F, FontStyle.Bold) }; p5Btn.FlatAppearance.BorderSize = 0; p5Btn.Click += (_, _) => { using var dlg = new P5ProjectDialog(new HK92.Desktop.Models.P5ProjectReportRequest { ClassName = _classroomBox.Text }); dlg.ShowDialog(FindForm()); }; toolbar.Controls.Add(p5Btn, 4, 0);
+        var p5Button = new Button { Text = "Laporan P5", Dock = DockStyle.Fill, BackColor = Color.FromArgb(46, 125, 50), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand, Margin = new Padding(4, 0, 0, 0), Font = new Font("Segoe UI", 9F, FontStyle.Bold) };
+        p5Button.FlatAppearance.BorderSize = 0;
+        p5Button.Click += (_, _) => { using var dlg = new P5ProjectDialog(new HK92.Desktop.Models.P5ProjectReportRequest { ClassName = _classroomBox.Text }); dlg.ShowDialog(FindForm()); };
+        toolbar.Controls.Add(p5Button, 4, 0);
         container.Controls.Add(toolbar, 0, 0);
 
         var editorBorder = new Panel
@@ -998,3 +1004,5 @@ public sealed class TeacherAssistControl : UserControl
         public string Label => $"[{record.ClassroomName}] {record.SubjectName} — {record.Topic}";
     }
 }
+
+
