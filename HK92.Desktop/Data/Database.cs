@@ -51,6 +51,7 @@ public sealed class Database
                 FullName TEXT NOT NULL CHECK (length(trim(FullName)) > 0),
                 StudentNumber TEXT NULL UNIQUE,
                 Nisn TEXT NULL UNIQUE,
+                ParentWhatsApp TEXT NOT NULL DEFAULT '',
                 IsActive INTEGER NOT NULL DEFAULT 1 CHECK (IsActive IN (0, 1)),
                 CreatedAt TEXT NOT NULL DEFAULT (datetime('now')),
                 UpdatedAt TEXT NOT NULL DEFAULT (datetime('now'))
@@ -169,6 +170,62 @@ public sealed class Database
             ) AS defaultSubjects
             WHERE NOT EXISTS (SELECT 1 FROM Subjects);
             """;
+        command.ExecuteNonQuery();
+
+        EnsureStudentWhatsAppColumn(connection);
+    }
+
+    private static void EnsureStudentWhatsAppColumn(SqliteConnection connection)
+    {
+        using var checkCmd = connection.CreateCommand();
+        checkCmd.CommandText = "PRAGMA table_info(Students);";
+
+        var hasColumn = false;
+        using (var reader = checkCmd.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                var columnName = reader.GetString(1);
+                if (string.Equals(columnName, "ParentWhatsApp", StringComparison.OrdinalIgnoreCase))
+                {
+                    hasColumn = true;
+                    break;
+                }
+            }
+        }
+
+        if (!hasColumn)
+        {
+            using var alterCmd = connection.CreateCommand();
+            alterCmd.CommandText = "ALTER TABLE Students ADD COLUMN ParentWhatsApp TEXT NOT NULL DEFAULT '';";
+            alterCmd.ExecuteNonQuery();
+        }
+    }
+
+    public string GetStudentParentWhatsApp(int studentId)
+    {
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COALESCE(ParentWhatsApp, '') FROM Students WHERE Id = $id LIMIT 1;";
+        command.Parameters.AddWithValue("$id", studentId);
+
+        var result = command.ExecuteScalar();
+        return result?.ToString() ?? string.Empty;
+    }
+
+    public void UpdateStudentParentWhatsApp(int studentId, string? phoneNumber)
+    {
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText =
+            """
+            UPDATE Students
+            SET ParentWhatsApp = $phone,
+                UpdatedAt = datetime('now')
+            WHERE Id = $id;
+            """;
+        command.Parameters.AddWithValue("$phone", phoneNumber?.Trim() ?? string.Empty);
+        command.Parameters.AddWithValue("$id", studentId);
         command.ExecuteNonQuery();
     }
 }

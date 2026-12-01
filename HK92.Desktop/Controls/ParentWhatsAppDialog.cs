@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Windows.Forms;
+using HK92.Desktop.Data;
 using HK92.Desktop.Models;
 using HK92.Desktop.Services;
 
@@ -14,6 +15,7 @@ public sealed class ParentWhatsAppDialog : Form
     private readonly string _subjectName;
     private readonly IReadOnlyList<GradeRow> _grades;
     private readonly ParentReportService _reportService = new();
+    private readonly Database _database = new();
 
     private readonly ComboBox _studentBox = new();
     private readonly TextBox _phoneBox = new();
@@ -23,6 +25,8 @@ public sealed class ParentWhatsAppDialog : Form
     private readonly Button _copyButton = new();
     private readonly Button _sendWaButton = new();
     private readonly Button _closeButton = new();
+
+    private bool _isLoadingStudentPhone;
 
     public ParentWhatsAppDialog(
         SchoolProfile school,
@@ -47,8 +51,18 @@ public sealed class ParentWhatsAppDialog : Form
         BackColor = Color.White;
         Font = new Font("Segoe UI", 9.5F);
 
+        try
+        {
+            _database.Initialize();
+        }
+        catch
+        {
+            // Abaikan jika skema database sudah siap atau sedang terkunci sementara
+        }
+
         BuildLayout();
         BindStudents(initialSelectedIndex);
+        LoadSelectedStudentPhone();
         RefreshMessagePreview();
     }
 
@@ -91,7 +105,11 @@ public sealed class ParentWhatsAppDialog : Form
         _studentBox.Width = 260;
         _studentBox.Font = new Font("Segoe UI", 9.5F);
         _studentBox.Margin = new Padding(0, 6, 16, 0);
-        _studentBox.SelectedIndexChanged += (_, _) => RefreshMessagePreview();
+        _studentBox.SelectedIndexChanged += (_, _) =>
+        {
+            LoadSelectedStudentPhone();
+            RefreshMessagePreview();
+        };
         targetFlow.Controls.Add(_studentBox);
 
         targetFlow.Controls.Add(CreateInlineLabel("No. WA Wali:"));
@@ -116,7 +134,7 @@ public sealed class ParentWhatsAppDialog : Form
 
         _teacherNoteBox.Dock = DockStyle.Fill;
         _teacherNoteBox.Font = new Font("Segoe UI", 9.5F);
-        _teacherNoteBox.PlaceholderText = "Tulis catatan khusus untuk orang tua/wali (otomatis masuk ke pesan)..." ;
+        _teacherNoteBox.PlaceholderText = "Tulis catatan khusus untuk orang tua/wali (otomatis masuk ke pesan)...";
         _teacherNoteBox.TextChanged += (_, _) => RefreshMessagePreview();
         noteGroup.Controls.Add(_teacherNoteBox);
         root.Controls.Add(noteGroup, 0, 1);
@@ -148,7 +166,7 @@ public sealed class ParentWhatsAppDialog : Form
         _statusLabel.AutoSize = true;
         _statusLabel.ForeColor = Color.FromArgb(100, 100, 100);
         _statusLabel.Font = new Font("Segoe UI", 8.75F);
-        _statusLabel.Text = "Kosongkan No. WA jika ingin memilih kontak manual di WhatsApp.";
+        _statusLabel.Text = "No. WA otomatis tersimpan ke database saat pesan dikirim.";
         footer.Controls.Add(_statusLabel);
 
         _closeButton.Text = "Tutup";
@@ -209,8 +227,10 @@ public sealed class ParentWhatsAppDialog : Form
         _studentBox.Items.Clear();
         foreach (var grade in _grades)
         {
-            var scoreText = grade.FinalScore.HasValue ? grade.FinalScore.Value.ToString("0.##") : "-";
-            _studentBox.Items.Add($"{grade.FullName} (Nilai: {scoreText})");
+            var label = string.IsNullOrWhiteSpace(grade.StudentNumber)
+                ? grade.FullName
+                : $"{grade.FullName} (NIS: {grade.StudentNumber})";
+            _studentBox.Items.Add(label);
         }
 
         if (_studentBox.Items.Count > 0)
@@ -220,65 +240,31 @@ public sealed class ParentWhatsAppDialog : Form
         }
     }
 
-    private void RefreshMessagePreview()
+    private GradeRow? GetSelectedGrade()
     {
         if (_studentBox.SelectedIndex < 0 || _studentBox.SelectedIndex >= _grades.Count)
         {
-            _previewBox.Text = string.Empty;
-            return;
+            return null;
         }
 
-        var selectedGrade = _grades[_studentBox.SelectedIndex];
-        _previewBox.Text = _reportService.BuildStudentSummaryMessage(
-            _school,
-            _period,
-            _settings,
-            _classroomName,
-            _subjectName,
-            selectedGrade,
-            _teacherNoteBox.Text);
+        return _grades[_studentBox.SelectedIndex];
     }
 
-    private void CopyMessageToClipboard()
+    private void LoadSelectedStudentPhone()
     {
-        var text = _previewBox.Text.Trim();
-        if (text.Length == 0)
+        var selected = GetSelectedGrade();
+        if (selected is null)
         {
+            _phoneBox.Text = string.Empty;
             return;
         }
 
-        Clipboard.SetText(text);
-        _statusLabel.Text = "Teks laporan berhasil disalin ke clipboard.";
-    }
-
-    private void SendViaWhatsApp()
-    {
-        var text = _previewBox.Text.Trim();
-        if (text.Length == 0)
+        _isLoadingStudentPhone = true;
+        try
         {
-            MessageBox.Show(
-                this,
-                "Isi pesan masih kosong.",
-                "Pesan Kosong",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Information);
-            return;
-        }
+            var savedPhone = _database.GetStudentParentWhatsApp(selected.StudentId);
+            _phoneBox.Text = savedPhone;
 
-                try
-        {
-            _reportService.OpenInWhatsApp(_phoneBox.Text, text);
-            _statusLabel.Text = "Membuka WhatsApp Desktop/Web...";
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show(
-                this,
-                $"Gagal membuka WhatsApp: {ex.Message}",
-                "Gagal Membuka Tautan",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Error);
-        }
-    }
-}
-
+            _statusLabel.ForeColor = Color.FromArgb(100, 100, 100);
+            _statusLabel.Text = string.IsNullOrWhiteSpace(savedPhone)
+                ? "Nomor WA belum tersimpan. Isi nomor lalu klik Kirim untuk menyimpan otomatis."
