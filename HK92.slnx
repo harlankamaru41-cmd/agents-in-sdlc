@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="HK92.Desktop/HK92.Desktop.csproj" />
+  <Project Path="HK92.Tests/HK92.Tests.csproj" />
+</Solution>

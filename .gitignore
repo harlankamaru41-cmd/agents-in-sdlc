@@ -1,0 +1,8 @@
+bin/
+obj/
+.vs/
+*.db
+*.sqlite
+*.user
+
+Hasil_Publish/

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="190" viewBox="0 0 720 190" role="img" aria-labelledby="title description">
+  <title id="title">HK92 — Logo</title>
+  <desc id="description">Wordmark HK92 tebal bergaya geometris, dengan batang H dan K yang menyatu serta angka 2 bermotif prompt terminal.</desc>
+
+  <g transform="translate(54 0)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g stroke="#77216F" stroke-width="20">
+      <path d="M150 31v98M230 31v98"/>
+      <path d="M150 81c23-14 57-14 80 0"/>
+    </g>
+    <g stroke="#E95420" stroke-width="21">
+      <path d="m230 81 73-50M230 81l73 49"/>
+    </g>
+    <g transform="translate(-52 0)">
+      <path d="M375 31h19q23 0 23 23v12q0 23-23 23h-19q-23 0-23-23V54q0-23 23-23Z" stroke="#77216F" stroke-width="20"/>
+      <path d="M417 66v41q0 22-22 22h-11" stroke="#E95420" stroke-width="20"/>
+      <path d="M433 51q5-20 27-20h15q23 0 23 23 0 16-15 29l-49 40h68" stroke="#E95420" stroke-width="20"/>
+      <path d="m451 61 17 11-17 11m19 12h19" stroke="#77216F" stroke-width="5"/>
+    </g>
+  </g>
+
+  <path d="M290 167h60" fill="none" stroke="#77216F" stroke-width="3" stroke-linecap="round"/>
+  <path d="M350 167h60" fill="none" stroke="#E95420" stroke-width="3" stroke-linecap="round"/>
+</svg>

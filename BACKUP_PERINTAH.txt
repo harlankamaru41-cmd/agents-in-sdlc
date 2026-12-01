@@ -1,0 +1,14 @@
+=== BACKUP PERINTAH MEMBUKA APLIKASI HK92 ===
+
+1. CARA PALING MUDAH (KLIK GANDA):
+   Klik 2x file "Jalankan_HK92.bat" yang ada di Desktop atau di dalam folder:
+   C:\Users\Digitalisasi\Downloads\HK92\Jalankan_HK92.bat
+
+2. JIKA TERMINAL SUDAH DI DALAM FOLDER PROYEK (HK92):
+   dotnet run --project .\HK92.Desktop\HK92.Desktop.csproj
+
+3. JIKA MEMBUKA TERMINAL / CMD / POWERSHELL DARI FOLDER MANA SAJA:
+   dotnet run --project "C:\Users\Digitalisasi\Downloads\HK92\HK92.Desktop\HK92.Desktop.csproj"
+
+4. JIKA SUATU SAAT INGIN MEMBUAT FILE .EXE MANDIRI DI DESKTOP:
+   dotnet publish "C:\Users\Digitalisasi\Downloads\HK92\HK92.Desktop\HK92.Desktop.csproj" -c Release -r win-x64 --self-contained false -o "$env:USERPROFILE\Desktop\Aplikasi_HK92"
