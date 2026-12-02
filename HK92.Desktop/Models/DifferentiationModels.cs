@@ -46,22 +46,7 @@ public static class DifferentiationAnalyzer
             .OrderByDescending(g => g.FinalScore)
             .ToList();
 
-        var weakestNote = "Capaian nilai harian per pertemuan terpantau merata.";
-        if (dailyGrades is { Count: > 0 })
-        {
-            var lowestMeeting = dailyGrades
-                .SelectMany(d => d.MeetingScores)
-                .Where(kv => kv.Value.HasValue)
-                .GroupBy(kv => kv.Key)
-                .Select(g => new { Date = g.Key, Avg = g.Average(x => x.Value!.Value) })
-                .OrderBy(x => x.Avg)
-                .FirstOrDefault();
-
-            if (lowestMeeting is not null && lowestMeeting.Avg < passing)
-            {
-                weakestNote = $"Nilai terendah ditemukan pada pertemuan tanggal {lowestMeeting.Date:dd/MM/yyyy} dengan rata-rata kelas {lowestMeeting.Avg:F1} (di bawah KKTP {passing:F0}).";
-            }
-        }
+        var weakestNote = BuildDailyDetectionNote(dailyGrades, passing);
 
         return new DifferentiationAnalysisResult(
             subjectName,
@@ -74,5 +59,42 @@ public static class DifferentiationAnalyzer
             proficient,
             advanced,
             weakestNote);
+    }
+
+    private static string BuildDailyDetectionNote(
+        IReadOnlyList<DailyGradeRow>? dailyGrades,
+        decimal passing)
+    {
+        if (dailyGrades is null || dailyGrades.Count == 0)
+        {
+            return "Belum ada catatan nilai harian yang terdeteksi untuk kelas dan mata pelajaran ini.";
+        }
+
+        var meetingSummaries = dailyGrades
+            .SelectMany(d => d.MeetingScores)
+            .Where(kv => kv.Value.HasValue)
+            .GroupBy(kv => kv.Key)
+            .Select(g => new
+            {
+                Date = g.Key,
+                Avg = g.Average(x => x.Value!.Value),
+                BelowCount = g.Count(x => x.Value!.Value < passing),
+                TotalCount = g.Count()
+            })
+            .OrderBy(x => x.Avg)
+            .ToList();
+
+        if (meetingSummaries.Count == 0)
+        {
+            return "Pertemuan harian sudah terdaftar, namun skor nilai harian siswa belum diisi.";
+        }
+
+        var lowest = meetingSummaries[0];
+        if (lowest.Avg < passing)
+        {
+            return $"Terdeteksi {meetingSummaries.Count} pertemuan harian. Nilai terendah pada {lowest.Date:dd/MM/yyyy} dengan rata-rata {lowest.Avg:F1} (di bawah KKTP {passing:F0}; {lowest.BelowCount} dari {lowest.TotalCount} siswa belum tuntas).";
+        }
+
+        return $"Terdeteksi {meetingSummaries.Count} pertemuan harian dengan capaian di atas KKTP ({passing:F0}). Rata-rata terendah tercatat pada {lowest.Date:dd/MM/yyyy} ({lowest.Avg:F1}).";
     }
 }
