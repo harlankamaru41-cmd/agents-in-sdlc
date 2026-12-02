@@ -72,7 +72,11 @@ public sealed class ParentReportService
         }
 
         var normalized = digits.ToString();
-        if (normalized.StartsWith("0"))
+        if (normalized.StartsWith("620"))
+        {
+            normalized = "62" + normalized[3..];
+        }
+        else if (normalized.StartsWith("0"))
         {
             normalized = "62" + normalized[1..];
         }
@@ -82,6 +86,12 @@ public sealed class ParentReportService
         }
 
         return normalized;
+    }
+
+    public bool IsValidWhatsAppNumber(string rawPhone)
+    {
+        var cleanPhone = NormalizeIndonesianPhoneNumber(rawPhone);
+        return cleanPhone.StartsWith("62") && cleanPhone.Length is >= 11 and <= 15;
     }
 
     public string BuildWhatsAppDesktopUri(string phoneNumber, string message)
@@ -98,14 +108,13 @@ public sealed class ParentReportService
         var cleanPhone = NormalizeIndonesianPhoneNumber(phoneNumber);
         var encodedText = Uri.EscapeDataString(message);
         return cleanPhone.Length >= 10
-            ? $"https://whatsapp.com{cleanPhone}&text={encodedText}"
-            : $"https://whatsapp.com{encodedText}";
+            ? $"https://web.whatsapp.com/send?phone={cleanPhone}&text={encodedText}"
+            : $"https://web.whatsapp.com/send?text={encodedText}";
     }
 
     public void OpenInWhatsApp(string phoneNumber, string message)
     {
-        // Salin otomatis ke clipboard agar guru tinggal Ctrl+V jika teks tidak terisi otomatis
-        Clipboard.SetText(message);
+        TryCopyToClipboard(message);
 
         try
         {
@@ -118,13 +127,29 @@ public sealed class ParentReportService
         }
         catch
         {
-            // Fallback ke WhatsApp Web (://whatsapp.com mempertahankan parameter ?text= lebih stabil daripada wa.me)
             var webUrl = BuildWhatsAppWebUrl(phoneNumber, message);
             Process.Start(new ProcessStartInfo
             {
                 FileName = webUrl,
                 UseShellExecute = true
             });
+        }
+    }
+
+    private static void TryCopyToClipboard(string message)
+    {
+        if (string.IsNullOrEmpty(message))
+        {
+            return;
+        }
+
+        try
+        {
+            Clipboard.SetDataObject(message, true, 3, 100);
+        }
+        catch
+        {
+            // Abaikan jika clipboard sedang dipakai proses Windows lain
         }
     }
 
