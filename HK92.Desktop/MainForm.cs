@@ -3,23 +3,17 @@ using System.Windows.Forms;
 using HK92.Desktop.Controls;
 using HK92.Desktop.Data;
 using HK92.Desktop.Models;
+using HK92.Desktop.Theme;
 
 namespace HK92.Desktop;
 
 public sealed class MainForm : Form
 {
-    private static readonly Color SidebarColor = Color.FromArgb(44, 0, 30);
-    private static readonly Color Aubergine = Color.FromArgb(119, 33, 111);
-    private static readonly Color Orange = Color.FromArgb(233, 84, 32);
-    private static readonly Color CanvasColor = Color.FromArgb(247, 246, 244);
-    private static readonly Color TextColor = Color.FromArgb(51, 51, 51);
-    private static readonly Color MutedTextColor = Color.FromArgb(112, 107, 103);
-
     private readonly StudentRepository _students;
     private readonly AcademicRepository _academic;
     private readonly GradeRepository _grades;
     private readonly LessonPlanRepository _lessonPlans;
-    private readonly Dictionary<string, Button> _navigationButtons = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RoundedActionButton> _navigationButtons = new(StringComparer.Ordinal);
     private readonly Label _pageTitle = new();
     private readonly Label _periodTitle = new();
     private readonly Panel _pageBody = new();
@@ -36,10 +30,10 @@ public sealed class MainForm : Form
         _lessonPlans = lessonPlans;
         Text = "HK92 — Pengolahan Nilai Akademik";
         StartPosition = FormStartPosition.CenterScreen;
-        MinimumSize = new Size(1000, 680);
+        MinimumSize = new Size(1060, 700);
         Size = new Size(1280, 820);
-        BackColor = CanvasColor;
-        Font = new Font("Segoe UI", 10F, FontStyle.Regular);
+        BackColor = UbuntuTheme.PrimaryBackground;
+        Font = UbuntuTheme.FontBody;
 
         var shell = new TableLayoutPanel
         {
@@ -48,7 +42,7 @@ public sealed class MainForm : Form
             RowCount = 1,
             Margin = Padding.Empty
         };
-        shell.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 250));
+        shell.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 254));
         shell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         shell.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         shell.Controls.Add(CreateSidebar(), 0, 0);
@@ -63,8 +57,8 @@ public sealed class MainForm : Form
         var sidebar = new Panel
         {
             Dock = DockStyle.Fill,
-            BackColor = SidebarColor,
-            Padding = new Padding(18, 16, 18, 12)
+            BackColor = UbuntuTheme.SecondaryBrand,
+            Padding = new Padding(18, 20, 18, 14)
         };
         var layout = new TableLayoutPanel
         {
@@ -76,13 +70,13 @@ public sealed class MainForm : Form
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 92));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
 
         var brand = new Panel { Dock = DockStyle.Fill };
         var logoRow = new FlowLayoutPanel
         {
-            Location = new Point(0, 0),
-            Height = 40,
+            Location = new Point(2, 0),
+            Height = 42,
             AutoSize = true,
             WrapContents = false,
             Margin = Padding.Empty
@@ -99,20 +93,20 @@ public sealed class MainForm : Form
         {
             Text = "92",
             AutoSize = true,
-            ForeColor = Orange,
+            ForeColor = UbuntuTheme.PrimaryBrand,
             Font = new Font("Segoe UI", 24F, FontStyle.Bold),
             Margin = Padding.Empty
         });
         brand.Controls.Add(logoRow);
         brand.Controls.Add(new Label
         {
-            Text = "Pengolahan Nilai Akademik",
-            Location = new Point(0, 47),
+            Text = "Kurikulum Merdeka • Guru SD",
+            Location = new Point(4, 47),
             AutoSize = true,
-            ForeColor = Color.FromArgb(215, 205, 212),
+            ForeColor = Color.FromArgb(236, 224, 232),
             Font = new Font("Segoe UI", 9F)
         });
-        brand.Controls.Add(new Panel { Dock = DockStyle.Bottom, Height = 2, BackColor = Aubergine });
+        brand.Controls.Add(new Panel { Dock = DockStyle.Bottom, Height = 2, BackColor = UbuntuTheme.PrimaryBrand });
         layout.Controls.Add(brand, 0, 0);
 
         var navigation = new FlowLayoutPanel
@@ -121,54 +115,53 @@ public sealed class MainForm : Form
             FlowDirection = FlowDirection.TopDown,
             WrapContents = false,
             AutoScroll = true,
-            BackColor = SidebarColor,
+            BackColor = UbuntuTheme.SecondaryBrand,
             Margin = Padding.Empty,
-            Padding = Padding.Empty
+            Padding = new Padding(0, 12, 0, 0)
         };
-        string[] menuItems =
+
+        (string Key, string Label)[] menuItems =
         [
-            "Dashboard",
-            "Data Siswa",
-            "Nilai Harian",
-            "Sumatif Awal",
-            "Sumatif Akhir",
-            "Import Data",
-            "Rekap Nilai",
-            "Cetak / Download",
-            "Teacher Assist",
-            "Pengaturan"
+            ("Dashboard", "🏠  Dashboard"),
+            ("Data Siswa", "👥  Data Siswa"),
+            ("Nilai Harian", "📝  Nilai Harian"),
+            ("Sumatif Awal", "📊  Sumatif Awal"),
+            ("Sumatif Akhir", "🎯  Sumatif Akhir"),
+            ("Import Data", "📥  Import Data"),
+            ("Rekap Nilai", "📈  Rekap Nilai"),
+            ("Cetak / Download", "🖨️  Cetak / Download"),
+            ("Teacher Assist", "✨  Teacher Assist"),
+            ("Pengaturan", "⚙️  Pengaturan")
         ];
 
         foreach (var item in menuItems)
         {
-            var button = new Button
+            var button = new RoundedActionButton
             {
-                Text = item,
-                Size = new Size(200, 42),
-                TextAlign = ContentAlignment.MiddleLeft,
-                Padding = new Padding(12, 0, 0, 0),
-                FlatStyle = FlatStyle.Flat,
-                BackColor = SidebarColor,
+                Text = item.Label,
+                Size = new Size(202, 42),
+                CornerRadius = 11,
+                TextAlignment = ContentAlignment.MiddleLeft,
+                LeftPadding = 14,
+                OuterBackColor = UbuntuTheme.SecondaryBrand,
+                FillColor = UbuntuTheme.SecondaryBrand,
+                HoverColor = UbuntuTheme.SecondaryBrandHover,
                 ForeColor = Color.White,
-                UseVisualStyleBackColor = false,
-                Cursor = Cursors.Hand,
                 Margin = new Padding(0, 0, 0, 6),
-                Font = new Font("Segoe UI", 10F)
+                Font = UbuntuTheme.FontBody
             };
-            button.FlatAppearance.BorderSize = 0;
-            button.FlatAppearance.MouseOverBackColor = Color.FromArgb(63, 15, 49);
-            button.Click += (_, _) => NavigateTo(item);
-            _navigationButtons.Add(item, button);
+            button.Click += (_, _) => NavigateTo(item.Key);
+            _navigationButtons.Add(item.Key, button);
             navigation.Controls.Add(button);
         }
 
         layout.Controls.Add(navigation, 0, 1);
         layout.Controls.Add(new Label
         {
-            Text = "MODE OFFLINE",
+            Text = "● UBUNTU DESKTOP EDITION",
             Dock = DockStyle.Fill,
             TextAlign = ContentAlignment.MiddleLeft,
-            ForeColor = Color.FromArgb(174, 167, 159),
+            ForeColor = Color.FromArgb(228, 206, 220),
             Font = new Font("Segoe UI", 8F, FontStyle.Bold)
         }, 0, 2);
         sidebar.Controls.Add(layout);
@@ -182,39 +175,55 @@ public sealed class MainForm : Form
             Dock = DockStyle.Fill,
             ColumnCount = 1,
             RowCount = 2,
-            BackColor = CanvasColor,
+            BackColor = UbuntuTheme.PrimaryBackground,
             Margin = Padding.Empty
         };
         workspace.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        workspace.RowStyles.Add(new RowStyle(SizeType.Absolute, 88));
+        workspace.RowStyles.Add(new RowStyle(SizeType.Absolute, 86));
         workspace.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         var header = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 1,
+            ColumnCount = 2,
             RowCount = 2,
-            BackColor = Color.White,
-            Padding = new Padding(28, 12, 28, 8),
+            BackColor = UbuntuTheme.PrimaryBackground,
+            Padding = new Padding(28, 18, 28, 4),
             Margin = Padding.Empty
         };
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        header.RowStyles.Add(new RowStyle(SizeType.Percent, 58));
-        header.RowStyles.Add(new RowStyle(SizeType.Percent, 42));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 168));
+        header.RowStyles.Add(new RowStyle(SizeType.Percent, 60));
+        header.RowStyles.Add(new RowStyle(SizeType.Percent, 40));
+
         _pageTitle.Dock = DockStyle.Fill;
         _pageTitle.TextAlign = ContentAlignment.MiddleLeft;
-        _pageTitle.ForeColor = TextColor;
-        _pageTitle.Font = new Font("Segoe UI", 19F, FontStyle.Bold);
+        _pageTitle.ForeColor = UbuntuTheme.TextPrimary;
+        _pageTitle.Font = new Font("Segoe UI", 20F, FontStyle.Bold);
         header.Controls.Add(_pageTitle, 0, 0);
+
+        var quickMenuBtn = new RoundedActionButton
+        {
+            Text = "☰   Menu Cepat",
+            Dock = DockStyle.Fill,
+            CornerRadius = 12,
+            FillColor = UbuntuTheme.PrimaryBrand,
+            HoverColor = UbuntuTheme.PrimaryBrandHover,
+            Margin = new Padding(0, 8, 0, 8)
+        };
+        quickMenuBtn.Click += (_, _) => ShowQuickLauncherPopup(quickMenuBtn);
+        header.Controls.Add(quickMenuBtn, 1, 0);
+        header.SetRowSpan(quickMenuBtn, 2);
+
         _periodTitle.Dock = DockStyle.Fill;
         _periodTitle.TextAlign = ContentAlignment.MiddleLeft;
-        _periodTitle.ForeColor = MutedTextColor;
-        _periodTitle.Font = new Font("Segoe UI", 9F);
+        _periodTitle.ForeColor = UbuntuTheme.TextSecondary;
+        _periodTitle.Font = new Font("Segoe UI", 9.5F);
         header.Controls.Add(_periodTitle, 0, 1);
 
         _pageBody.Dock = DockStyle.Fill;
-        _pageBody.BackColor = CanvasColor;
-        _pageBody.Padding = new Padding(28);
+        _pageBody.BackColor = UbuntuTheme.PrimaryBackground;
+        _pageBody.Padding = new Padding(28, 10, 28, 24);
         _pageBody.AutoScroll = true;
         workspace.Controls.Add(header, 0, 0);
         workspace.Controls.Add(_pageBody, 0, 1);
@@ -228,8 +237,10 @@ public sealed class MainForm : Form
         foreach (var entry in _navigationButtons)
         {
             var selected = entry.Key == page;
-            entry.Value.BackColor = selected ? Aubergine : SidebarColor;
-            entry.Value.FlatAppearance.MouseOverBackColor = selected ? Aubergine : Color.FromArgb(63, 15, 49);
+            entry.Value.FillColor = selected ? UbuntuTheme.PrimaryBrand : UbuntuTheme.SecondaryBrand;
+            entry.Value.HoverColor = selected ? UbuntuTheme.PrimaryBrandHover : UbuntuTheme.SecondaryBrandHover;
+            entry.Value.Font = selected ? UbuntuTheme.FontBodyBold : UbuntuTheme.FontBody;
+            entry.Value.Invalidate();
         }
 
         while (_pageBody.Controls.Count > 0)
@@ -239,7 +250,10 @@ public sealed class MainForm : Form
             control.Dispose();
         }
 
-        _pageBody.Padding = new Padding(page is "Import Data" or "Teacher Assist" ? 12 : 28);
+        _pageBody.Padding = page is "Import Data" or "Teacher Assist"
+            ? new Padding(14, 8, 14, 14)
+            : new Padding(28, 10, 28, 24);
+
         _pageBody.Controls.Add(page switch
         {
             "Dashboard" => CreateDashboard(),
@@ -287,8 +301,8 @@ public sealed class MainForm : Form
     {
         var period = _academic.GetActivePeriod();
         _periodTitle.Text = period is null
-            ? "Tahun ajaran: Belum diatur     •     Semester: Belum diatur"
-            : $"Tahun ajaran: {period.AcademicYear}     •     Semester: {period.Semester}";
+            ? "Tahun ajaran: Belum diatur   •   Semester: Belum diatur"
+            : $"Tahun ajaran: {period.AcademicYear}   •   Semester: {period.Semester}";
     }
 
     private Control CreateDashboard()
@@ -298,139 +312,222 @@ public sealed class MainForm : Form
             Dock = DockStyle.Fill,
             ColumnCount = 1,
             RowCount = 2,
-            BackColor = CanvasColor,
+            BackColor = UbuntuTheme.PrimaryBackground,
             Margin = Padding.Empty
         };
         dashboard.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        dashboard.RowStyles.Add(new RowStyle(SizeType.Absolute, 190));
+        dashboard.RowStyles.Add(new RowStyle(SizeType.Absolute, 148));
         dashboard.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
-        var metrics = new FlowLayoutPanel
+        var metricsGrid = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = true,
-            BackColor = CanvasColor,
-            Margin = Padding.Empty,
-            Padding = Padding.Empty
+            ColumnCount = 4,
+            RowCount = 1,
+            BackColor = UbuntuTheme.PrimaryBackground,
+            Margin = Padding.Empty
         };
+        for (var i = 0; i < 4; i++)
+        {
+            metricsGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
+        }
+        metricsGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
         var period = _academic.GetActivePeriod();
         var subjectCount = _academic.CountSubjects();
         var progress = period is null ? new GradeProgress(0, 0) : _grades.GetProgress(period.Id, subjectCount);
-        metrics.Controls.Add(CreateMetricCard("DATA SISWA", _students.CountActive().ToString(), "Siswa aktif"));
-        metrics.Controls.Add(CreateMetricCard("MATA PELAJARAN", subjectCount.ToString(), "Terdaftar"));
-        metrics.Controls.Add(CreateMetricCard(
+
+        metricsGrid.Controls.Add(CreateMetricCard(
+            "DATA SISWA",
+            _students.CountActive().ToString(),
+            "Siswa aktif terdaftar",
+            new Padding(0, 0, 8, 8)), 0, 0);
+
+        metricsGrid.Controls.Add(CreateMetricCard(
+            "MATA PELAJARAN",
+            subjectCount.ToString(),
+            "Mapel Kurikulum Merdeka",
+            new Padding(6, 0, 6, 8)), 1, 0);
+
+        metricsGrid.Controls.Add(CreateMetricCard(
             "NILAI TERISI",
             period is null ? "—" : progress.Filled.ToString(),
-            period is null ? "Atur periode aktif" : "Komponen nilai"));
-        metrics.Controls.Add(CreateMetricCard(
-            "NILAI BELUM DIISI",
-            period is null ? "—" : Math.Max(0, progress.Total - progress.Filled).ToString(),
-            period is null ? "Atur periode aktif" : "Komponen nilai"));
-        dashboard.Controls.Add(metrics, 0, 0);
+            period is null ? "Atur periode aktif" : "Komponen selesai",
+            new Padding(6, 0, 6, 8)), 2, 0);
 
-        var setup = new Panel
+        metricsGrid.Controls.Add(CreateMetricCard(
+            "BELUM DIISI",
+            period is null ? "—" : Math.Max(0, progress.Total - progress.Filled).ToString(),
+            period is null ? "Atur periode aktif" : "Menunggu input",
+            new Padding(8, 0, 0, 8)), 3, 0);
+
+        dashboard.Controls.Add(metricsGrid, 0, 0);
+
+        var launcherContainer = new RoundedCardPanel
         {
             Dock = DockStyle.Fill,
-            BackColor = Color.White,
-            Padding = new Padding(24),
-            Margin = new Padding(0, 8, 0, 0)
+            CardColor = Color.White,
+            CornerRadius = 18,
+            Padding = new Padding(24, 20, 24, 20),
+            Margin = new Padding(0, 10, 0, 0)
         };
-        setup.Controls.Add(new Label
+
+        var inner = new TableLayoutPanel
         {
-            Text = "Mulai dari Pengaturan",
-            Location = new Point(24, 22),
-            AutoSize = true,
-            ForeColor = TextColor,
-            Font = new Font("Segoe UI", 15F, FontStyle.Bold)
-        });
-        setup.Controls.Add(new Label
-        {
-            Text = "Lengkapi identitas sekolah, kelas, mata pelajaran, dan tahun ajaran sebelum mulai mengelola nilai.",
-            Location = new Point(24, 60),
-            MaximumSize = new Size(720, 0),
-            AutoSize = true,
-            ForeColor = MutedTextColor,
-            Font = new Font("Segoe UI", 10F)
-        });
-        var actions = new FlowLayoutPanel
-        {
-            Location = new Point(24, 108),
-            AutoSize = true,
-            WrapContents = false
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 3,
+            BackColor = Color.Transparent
         };
-        var openSettings = new Button
+        inner.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        inner.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+        inner.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+        inner.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
+        inner.Controls.Add(new Label
         {
-            Text = "Buka pengaturan",
-            Size = new Size(160, 38),
-            BackColor = Aubergine,
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-            Cursor = Cursors.Hand,
-            Margin = new Padding(0, 0, 10, 0)
-        };
-        openSettings.FlatAppearance.BorderSize = 0;
-        openSettings.Click += (_, _) => NavigateTo("Pengaturan");
-        actions.Controls.Add(openSettings);
-        var openStudents = new Button
+            Text = "Pusat Akses Cepat Guru",
+            Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.MiddleLeft,
+            BackColor = Color.Transparent,
+            ForeColor = UbuntuTheme.TextPrimary,
+            Font = new Font("Segoe UI", 14.5F, FontStyle.Bold)
+        }, 0, 0);
+
+        inner.Controls.Add(new Label
         {
-            Text = "Kelola data siswa",
-            Size = new Size(170, 38),
-            BackColor = Aubergine,
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-            Cursor = Cursors.Hand
+            Text = "Pilih modul kerja di bawah ini atau gunakan tombol 'Menu Cepat' di kanan atas untuk berpindah layar.",
+            Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.MiddleLeft,
+            BackColor = Color.Transparent,
+            ForeColor = UbuntuTheme.TextSecondary,
+            Font = UbuntuTheme.FontBody
+        }, 0, 1);
+
+        var grid3x3 = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 3,
+            RowCount = 3,
+            BackColor = Color.Transparent,
+            Padding = new Padding(0, 10, 0, 0)
         };
-        openStudents.FlatAppearance.BorderSize = 0;
-        openStudents.Click += (_, _) => NavigateTo("Data Siswa");
-        actions.Controls.Add(openStudents);
-        setup.Controls.Add(actions);
-        dashboard.Controls.Add(setup, 0, 1);
+        for (var c = 0; c < 3; c++) grid3x3.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.3333F));
+        for (var r = 0; r < 3; r++) grid3x3.RowStyles.Add(new RowStyle(SizeType.Percent, 33.3333F));
+
+        (string Icon, string Title, string Sub, string Target, bool Highlight)[] tiles =
+        [
+            ("👥", "Data Siswa", "Biodata siswa & kontak wali", "Data Siswa", false),
+            ("📝", "Nilai Harian", "Penilaian formatif harian", "Nilai Harian", false),
+            ("📊", "Sumatif Awal", "Asesmen diagnostik awal", "Sumatif Awal", false),
+            ("🎯", "Sumatif Akhir", "Penilaian akhir materi", "Sumatif Akhir", false),
+            ("📥", "Import Data", "Impor nilai dari file Excel", "Import Data", false),
+            ("📈", "Rekap Nilai", "Nilai akhir, KKTP & WA wali", "Rekap Nilai", false),
+            ("🖨️", "Cetak / Rapor", "Ekspor rekap & dokumen rapor", "Cetak / Download", false),
+            ("✨", "Teacher Assist & P5", "Modul Ajar AI & Laporan P5", "Teacher Assist", true),
+            ("⚙️", "Pengaturan", "Profil sekolah, mapel & KKTP", "Pengaturan", false)
+        ];
+
+        for (var idx = 0; idx < tiles.Length; idx++)
+        {
+            var t = tiles[idx];
+            var card = new LauncherTileCard(t.Icon, t.Title, t.Sub, t.Highlight, () => NavigateTo(t.Target))
+            {
+                Dock = DockStyle.Fill
+            };
+            grid3x3.Controls.Add(card, idx % 3, idx / 3);
+        }
+
+        inner.Controls.Add(grid3x3, 0, 2);
+        launcherContainer.Controls.Add(inner);
+        dashboard.Controls.Add(launcherContainer, 0, 1);
         return dashboard;
     }
 
-    private static Control CreateMetricCard(string caption, string value, string detail)
+    private void ShowQuickLauncherPopup(Control anchor)
     {
-        var card = new Panel
+        var menu = new ContextMenuStrip
         {
-            Size = new Size(168, 130),
             BackColor = Color.White,
-            BorderStyle = BorderStyle.FixedSingle,
-            Margin = new Padding(0, 0, 14, 12)
+            ForeColor = UbuntuTheme.TextPrimary,
+            Font = UbuntuTheme.FontBody,
+            ShowImageMargin = false
         };
+
+        (string Label, string Target)[] items =
+        [
+            ("🏠  Dashboard Utama", "Dashboard"),
+            ("👥  Data Siswa", "Data Siswa"),
+            ("📝  Nilai Harian", "Nilai Harian"),
+            ("📊  Sumatif Awal", "Sumatif Awal"),
+            ("🎯  Sumatif Akhir", "Sumatif Akhir"),
+            ("📥  Import Data Excel", "Import Data"),
+            ("📈  Rekap Nilai & WA Wali", "Rekap Nilai"),
+            ("🖨️  Cetak / Download", "Cetak / Download"),
+            ("✨  Teacher Assist (Modul Ajar & P5)", "Teacher Assist"),
+            ("⚙️  Pengaturan Sekolah & KKTP", "Pengaturan")
+        ];
+
+        foreach (var item in items)
+        {
+            var menuItem = new ToolStripMenuItem(item.Label)
+            {
+                Padding = new Padding(10, 7, 18, 7)
+            };
+            menuItem.Click += (_, _) => NavigateTo(item.Target);
+            menu.Items.Add(menuItem);
+        }
+
+        menu.Show(anchor, new Point(0, anchor.Height + 6));
+    }
+
+    private static Control CreateMetricCard(string caption, string value, string detail, Padding margin)
+    {
+        var card = new RoundedCardPanel
+        {
+            Dock = DockStyle.Fill,
+            CardColor = Color.White,
+            CornerRadius = 16,
+            Margin = margin
+        };
+
         card.Controls.Add(new Label
         {
             Text = caption,
-            Location = new Point(14, 13),
+            Location = new Point(18, 15),
             AutoSize = true,
-            ForeColor = MutedTextColor,
+            BackColor = Color.Transparent,
+            ForeColor = UbuntuTheme.TextSecondary,
             Font = new Font("Segoe UI", 8F, FontStyle.Bold)
         });
         card.Controls.Add(new Label
         {
             Text = value,
-            Location = new Point(14, 40),
+            Location = new Point(18, 40),
             AutoSize = true,
-            ForeColor = Aubergine,
-            Font = new Font("Segoe UI", 23F, FontStyle.Bold)
+            BackColor = Color.Transparent,
+            ForeColor = UbuntuTheme.PrimaryBrand,
+            Font = new Font("Segoe UI", 24F, FontStyle.Bold)
         });
         card.Controls.Add(new Label
         {
             Text = detail,
-            Location = new Point(14, 96),
+            Location = new Point(18, 98),
             AutoSize = true,
-            ForeColor = MutedTextColor,
-            Font = new Font("Segoe UI", 8F)
+            BackColor = Color.Transparent,
+            ForeColor = UbuntuTheme.TextSecondary,
+            Font = new Font("Segoe UI", 8.25F)
         });
         return card;
     }
 
     private static Control CreatePlaceholder(string page)
     {
-        var placeholder = new Panel
+        var placeholder = new RoundedCardPanel
         {
             Dock = DockStyle.Fill,
-            BackColor = Color.White,
+            CardColor = Color.White,
+            CornerRadius = 18,
             Padding = new Padding(24)
         };
         placeholder.Controls.Add(new Label
@@ -438,7 +535,8 @@ public sealed class MainForm : Form
             Text = page,
             Location = new Point(24, 22),
             AutoSize = true,
-            ForeColor = TextColor,
+            BackColor = Color.Transparent,
+            ForeColor = UbuntuTheme.TextPrimary,
             Font = new Font("Segoe UI", 15F, FontStyle.Bold)
         });
         placeholder.Controls.Add(new Label
@@ -447,8 +545,9 @@ public sealed class MainForm : Form
             Location = new Point(24, 60),
             MaximumSize = new Size(720, 0),
             AutoSize = true,
-            ForeColor = MutedTextColor,
-            Font = new Font("Segoe UI", 10F)
+            BackColor = Color.Transparent,
+            ForeColor = UbuntuTheme.TextSecondary,
+            Font = UbuntuTheme.FontBody
         });
         return placeholder;
     }
