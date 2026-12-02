@@ -24,6 +24,7 @@ public static class UbuntuTheme
     public static Font FontBody => new("Segoe UI", 9.5F, FontStyle.Regular);
     public static Font FontBodyBold => new("Segoe UI", 9.5F, FontStyle.Bold);
     public static Font FontCaption => new("Segoe UI", 8.5F, FontStyle.Regular);
+    public static readonly Font FontCaptionBold = new("Segoe UI", 8.5F, FontStyle.Bold);
 
     public static void StylePrimaryButton(Button button)
     {

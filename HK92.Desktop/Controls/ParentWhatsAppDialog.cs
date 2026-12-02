@@ -45,8 +45,8 @@ public sealed class ParentWhatsAppDialog : Form
         _grades = grades;
 
         Text = $"Kirim Laporan Wali Murid (WhatsApp) — {subjectName} ({classroomName})";
-        Size = new Size(760, 620);
-        MinimumSize = new Size(680, 540);
+        Size = new Size(780, 640);
+        MinimumSize = new Size(700, 560);
         StartPosition = FormStartPosition.CenterParent;
         BackColor = Color.White;
         Font = new Font("Segoe UI", 9.5F);
@@ -80,9 +80,8 @@ public sealed class ParentWhatsAppDialog : Form
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 88));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 50));
 
-        // 1. Pilihan Siswa & Nomor WhatsApp Wali
         var targetGroup = new GroupBox
         {
             Text = "Data Penerima (Siswa & Nomor WhatsApp Wali Murid)",
@@ -102,7 +101,7 @@ public sealed class ParentWhatsAppDialog : Form
 
         targetFlow.Controls.Add(CreateInlineLabel("Siswa:"));
         _studentBox.DropDownStyle = ComboBoxStyle.DropDownList;
-        _studentBox.Width = 260;
+        _studentBox.Width = 270;
         _studentBox.Font = new Font("Segoe UI", 9.5F);
         _studentBox.Margin = new Padding(0, 6, 16, 0);
         _studentBox.SelectedIndexChanged += (_, _) =>
@@ -113,7 +112,7 @@ public sealed class ParentWhatsAppDialog : Form
         targetFlow.Controls.Add(_studentBox);
 
         targetFlow.Controls.Add(CreateInlineLabel("No. WA Wali:"));
-        _phoneBox.Width = 190;
+        _phoneBox.Width = 200;
         _phoneBox.Font = new Font("Segoe UI", 9.5F);
         _phoneBox.PlaceholderText = "Contoh: 081234567890";
         _phoneBox.Margin = new Padding(0, 6, 0, 0);
@@ -122,7 +121,6 @@ public sealed class ParentWhatsAppDialog : Form
         targetGroup.Controls.Add(targetFlow);
         root.Controls.Add(targetGroup, 0, 0);
 
-        // 2. Pesan Tambahan Opsional dari Guru
         var noteGroup = new GroupBox
         {
             Text = "Catatan Tambahan Guru (Opsional)",
@@ -139,7 +137,6 @@ public sealed class ParentWhatsAppDialog : Form
         noteGroup.Controls.Add(_teacherNoteBox);
         root.Controls.Add(noteGroup, 0, 1);
 
-        // 3. Pratinjau Pesan WhatsApp
         var previewGroup = new GroupBox
         {
             Text = "Pratinjau Pesan WhatsApp (Dapat Diedit Langsung Sebelum Dikirim)",
@@ -159,52 +156,57 @@ public sealed class ParentWhatsAppDialog : Form
         previewGroup.Controls.Add(_previewBox);
         root.Controls.Add(previewGroup, 0, 2);
 
-        // 4. Baris Tombol Bawah
-        var footer = new Panel { Dock = DockStyle.Fill };
+        var footer = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 4,
+            RowCount = 1,
+            Padding = new Padding(0, 8, 0, 0),
+            Margin = Padding.Empty
+        };
+        footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 175));
+        footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110));
+        footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 90));
+        footer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
-        _statusLabel.Location = new Point(0, 14);
-        _statusLabel.AutoSize = true;
+        _statusLabel.Dock = DockStyle.Fill;
+        _statusLabel.TextAlign = ContentAlignment.MiddleLeft;
         _statusLabel.ForeColor = Color.FromArgb(100, 100, 100);
-        _statusLabel.Font = new Font("Segoe UI", 8.75F);
+        _statusLabel.Font = new Font("Segoe UI", 8.5F);
         _statusLabel.Text = "No. WA otomatis tersimpan ke database saat pesan dikirim.";
-        footer.Controls.Add(_statusLabel);
+        footer.Controls.Add(_statusLabel, 0, 0);
 
-        _closeButton.Text = "Tutup";
-        _closeButton.Width = 85;
-        _closeButton.Height = 34;
-        _closeButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        _closeButton.Location = new Point(footer.Width - 85, 8);
-        _closeButton.BackColor = Color.FromArgb(243, 244, 246);
-        _closeButton.ForeColor = Color.FromArgb(51, 51, 51);
-        _closeButton.FlatStyle = FlatStyle.Flat;
-        _closeButton.FlatAppearance.BorderColor = Color.FromArgb(209, 213, 219);
-        _closeButton.Click += (_, _) => Close();
-        footer.Controls.Add(_closeButton);
+        _sendWaButton.Text = "Kirim ke WhatsApp";
+        _sendWaButton.Dock = DockStyle.Fill;
+        _sendWaButton.Margin = new Padding(0, 2, 8, 2);
+        _sendWaButton.BackColor = Color.FromArgb(22, 163, 74);
+        _sendWaButton.ForeColor = Color.White;
+        _sendWaButton.FlatStyle = FlatStyle.Flat;
+        _sendWaButton.FlatAppearance.BorderSize = 0;
+        _sendWaButton.Font = new Font("Segoe UI", 9.25F, FontStyle.Bold);
+        _sendWaButton.Click += (_, _) => SendViaWhatsApp();
+        footer.Controls.Add(_sendWaButton, 1, 0);
 
         _copyButton.Text = "Salin Teks";
-        _copyButton.Width = 100;
-        _copyButton.Height = 34;
-        _copyButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        _copyButton.Location = new Point(footer.Width - 193, 8);
+        _copyButton.Dock = DockStyle.Fill;
+        _copyButton.Margin = new Padding(0, 2, 8, 2);
         _copyButton.BackColor = Color.FromArgb(243, 244, 246);
         _copyButton.ForeColor = Color.FromArgb(51, 51, 51);
         _copyButton.FlatStyle = FlatStyle.Flat;
         _copyButton.FlatAppearance.BorderColor = Color.FromArgb(209, 213, 219);
         _copyButton.Click += (_, _) => CopyMessageToClipboard();
-        footer.Controls.Add(_copyButton);
+        footer.Controls.Add(_copyButton, 2, 0);
 
-        _sendWaButton.Text = "Kirim ke WhatsApp";
-        _sendWaButton.Width = 165;
-        _sendWaButton.Height = 34;
-        _sendWaButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        _sendWaButton.Location = new Point(footer.Width - 366, 8);
-        _sendWaButton.BackColor = Color.FromArgb(22, 163, 74);
-        _sendWaButton.ForeColor = Color.White;
-        _sendWaButton.FlatStyle = FlatStyle.Flat;
-        _sendWaButton.FlatAppearance.BorderSize = 0;
-        _sendWaButton.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
-        _sendWaButton.Click += (_, _) => SendViaWhatsApp();
-        footer.Controls.Add(_sendWaButton);
+        _closeButton.Text = "Tutup";
+        _closeButton.Dock = DockStyle.Fill;
+        _closeButton.Margin = new Padding(0, 2, 0, 2);
+        _closeButton.BackColor = Color.FromArgb(243, 244, 246);
+        _closeButton.ForeColor = Color.FromArgb(51, 51, 51);
+        _closeButton.FlatStyle = FlatStyle.Flat;
+        _closeButton.FlatAppearance.BorderColor = Color.FromArgb(209, 213, 219);
+        _closeButton.Click += (_, _) => Close();
+        footer.Controls.Add(_closeButton, 3, 0);
 
         root.Controls.Add(footer, 0, 3);
         Controls.Add(root);
@@ -267,4 +269,101 @@ public sealed class ParentWhatsAppDialog : Form
 
             _statusLabel.ForeColor = Color.FromArgb(100, 100, 100);
             _statusLabel.Text = string.IsNullOrWhiteSpace(savedPhone)
-                ? "Nomor WA belum tersimpan. Isi nomor lalu klik Kirim." : "Nomor WA dimuat otomatis dari database."; } catch { _phoneBox.Text = string.Empty; } finally { _isLoadingStudentPhone = false; } } private void SaveCurrentStudentPhone() { if (_isLoadingStudentPhone) return; var selected = GetSelectedGrade(); if (selected is null) return; var rawPhone = _phoneBox.Text.Trim(); var phoneToStore = string.IsNullOrWhiteSpace(rawPhone) ? string.Empty : _reportService.NormalizeIndonesianPhoneNumber(rawPhone); try { _database.UpdateStudentParentWhatsApp(selected.StudentId, phoneToStore); if (!string.IsNullOrWhiteSpace(phoneToStore)) _phoneBox.Text = phoneToStore; } catch { } } private void RefreshMessagePreview() { var selected = GetSelectedGrade(); if (selected is null) { _previewBox.Text = string.Empty; return; } _previewBox.Text = _reportService.BuildStudentSummaryMessage(_school, _period, _settings, _classroomName, _subjectName, selected, _teacherNoteBox.Text); } private void CopyMessageToClipboard() { var text = _previewBox.Text.Trim(); if (text.Length == 0) return; SaveCurrentStudentPhone(); Clipboard.SetText(text); _statusLabel.ForeColor = Color.FromArgb(22, 163, 74); _statusLabel.Text = "Teks disalin ke clipboard & nomor WA tersimpan."; } private void SendViaWhatsApp() { var text = _previewBox.Text.Trim(); if (text.Length == 0) { MessageBox.Show(this, "Isi pesan masih kosong.", "Pesan Kosong", MessageBoxButtons.OK, MessageBoxIcon.Information); return; } SaveCurrentStudentPhone(); try { _reportService.OpenInWhatsApp(_phoneBox.Text, text); _statusLabel.ForeColor = Color.FromArgb(22, 163, 74); _statusLabel.Text = "Nomor WA tersimpan & membuka WhatsApp Desktop/Web..."; } catch (Exception ex) { MessageBox.Show(this, "Gagal membuka WhatsApp: " + ex.Message, "Gagal Membuka Tautan", MessageBoxButtons.OK, MessageBoxIcon.Error); } } }
+                ? "Nomor WA belum tersimpan. Isi nomor lalu klik Kirim untuk menyimpan otomatis."
+                : "Nomor WA wali murid berhasil dimuat otomatis dari database.";
+        }
+        catch
+        {
+            _phoneBox.Text = string.Empty;
+        }
+        finally
+        {
+            _isLoadingStudentPhone = false;
+        }
+    }
+
+    private void RefreshMessagePreview()
+    {
+        if (_isLoadingStudentPhone)
+        {
+            return;
+        }
+
+        var selected = GetSelectedGrade();
+        if (selected is null)
+        {
+            _previewBox.Text = string.Empty;
+            return;
+        }
+
+        _previewBox.Text = _reportService.BuildStudentSummaryMessage(
+            _school,
+            _period,
+            _settings,
+            _classroomName,
+            _subjectName,
+            selected,
+            _teacherNoteBox.Text);
+    }
+
+    private void CopyMessageToClipboard()
+    {
+        var message = _previewBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(message))
+        {
+            return;
+        }
+
+        try
+        {
+            Clipboard.SetDataObject(message, true, 3, 100);
+            _statusLabel.ForeColor = Color.FromArgb(22, 163, 74);
+            _statusLabel.Text = "Teks laporan berhasil disalin ke clipboard.";
+        }
+        catch
+        {
+            _statusLabel.ForeColor = Color.FromArgb(180, 83, 9);
+            _statusLabel.Text = "Gagal menyalin ke clipboard, coba ulangi.";
+        }
+    }
+
+    private void SendViaWhatsApp()
+    {
+        var selected = GetSelectedGrade();
+        if (selected is null)
+        {
+            MessageBox.Show("Silakan pilih siswa terlebih dahulu.", "Informasi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        var rawPhone = _phoneBox.Text.Trim();
+        if (!_reportService.IsValidWhatsAppNumber(rawPhone))
+        {
+            MessageBox.Show(
+                "Nomor WhatsApp wali murid belum valid.\nMasukkan nomor HP Indonesia yang benar (contoh: 081234567890 atau 6281234567890).",
+                "Nomor WhatsApp Tidak Valid",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
+            _phoneBox.Focus();
+            return;
+        }
+
+        var normalizedPhone = _reportService.NormalizeIndonesianPhoneNumber(rawPhone);
+        _phoneBox.Text = normalizedPhone;
+
+        try
+        {
+            _database.UpdateStudentParentWhatsApp(selected.StudentId, normalizedPhone);
+            _statusLabel.ForeColor = Color.FromArgb(22, 163, 74);
+            _statusLabel.Text = $"Nomor ({normalizedPhone}) tersimpan & membuka WhatsApp...";
+        }
+        catch
+        {
+            _statusLabel.ForeColor = Color.FromArgb(180, 83, 9);
+            _statusLabel.Text = "Membuka WhatsApp (gagal menyimpan nomor ke database).";
+        }
+
+        var message = _previewBox.Text.Trim();
+        _reportService.OpenInWhatsApp(normalizedPhone, message);
+    }
+}

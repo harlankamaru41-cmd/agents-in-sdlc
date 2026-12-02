@@ -1,7 +1,12 @@
+using System.Drawing;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
 using HK92.Desktop.Models;
+using HK92.Desktop.Services.LessonExport;
+using A = DocumentFormat.OpenXml.Drawing;
+using DW = DocumentFormat.OpenXml.Drawing.Wordprocessing;
+using PIC = DocumentFormat.OpenXml.Drawing.Pictures;
 
 namespace HK92.Desktop.Services;
 
@@ -18,14 +23,19 @@ public sealed class LessonPlanExportService
             new PageSize { Width = 11906U, Height = 16838U }, // A4
             new PageMargin
             {
-                Top = 1134,
-                Bottom = 1134,
-                Left = 1417,
-                Right = 1417,
-                Header = 708,
-                Footer = 708,
+                Top = 960,
+                Bottom = 1020,
+                Left = 1247,
+                Right = 1247,
+                Header = 600,
+                Footer = 600,
                 Gutter = 0
             });
+
+        // 1. KOP SEKOLAH & LOGO (Diambil dari pengaturan khusus Modul Ajar / Profil Sekolah)
+        var headerSettings = LessonHeaderStorage.Load(school);
+        body.AppendChild(CreateSchoolHeaderTable(mainPart, headerSettings, school));
+        body.AppendChild(CreateParagraph(string.Empty, JustificationValues.Left, false, 11, 0, 100));
 
         var lines = plan.ContentMarkdown
             .Replace("\r\n", "\n", StringComparison.Ordinal)
@@ -60,7 +70,7 @@ public sealed class LessonPlanExportService
             if (trimmed.StartsWith("MODUL AJAR", StringComparison.OrdinalIgnoreCase))
             {
                 var cleanTitle = trimmed.Trim('#', '*', ' ');
-                body.AppendChild(CreateParagraph(cleanTitle, JustificationValues.Center, true, 14, 0, 160));
+                body.AppendChild(CreateParagraph(cleanTitle, JustificationValues.Center, true, 14, 40, 160));
                 continue;
             }
 
@@ -99,6 +109,184 @@ public sealed class LessonPlanExportService
         mainPart.Document.Save();
     }
 
+    private static Table CreateSchoolHeaderTable(
+        MainDocumentPart mainPart,
+        LessonHeaderSettings header,
+        SchoolProfile? fallbackSchool)
+    {
+        var leftRelId = AddLogoImagePart(mainPart, header.LeftLogoPath);
+        var rightRelId = AddLogoImagePart(mainPart, header.RightLogoPath);
+        var leftSize = CalculateLogoEmus(header.LeftLogoPath, maxPx: 64);
+        var rightSize = CalculateLogoEmus(header.RightLogoPath, maxPx: 64);
+
+        var schoolName = Fallback(header.SchoolName, Fallback(fallbackSchool?.SchoolName, "NAMA SEKOLAH BELUM DIATUR"));
+        var schoolAddress = Fallback(header.SchoolAddress, Fallback(fallbackSchool?.Address, string.Empty));
+
+        var table = new Table(
+            new TableProperties(
+                new TableWidth { Width = "9412", Type = TableWidthUnitValues.Dxa },
+                new TableBorders(
+                    new TopBorder { Val = BorderValues.None },
+                    new LeftBorder { Val = BorderValues.None },
+                    new RightBorder { Val = BorderValues.None },
+                    new InsideHorizontalBorder { Val = BorderValues.None },
+                    new InsideVerticalBorder { Val = BorderValues.None },
+                    new BottomBorder { Val = BorderValues.Double, Size = 12, Color = "000000" })),
+            new TableGrid(
+                new GridColumn { Width = "1300" },
+                new GridColumn { Width = "6812" },
+                new GridColumn { Width = "1300" }));
+
+        var leftCell = new TableCell(new TableCellProperties(
+            new TableCellWidth { Width = "1300", Type = TableWidthUnitValues.Dxa },
+            new TableCellVerticalAlignment { Val = TableVerticalAlignmentValues.Center }));
+        if (leftRelId is not null)
+        {
+            leftCell.Append(new Paragraph(
+                new ParagraphProperties(new Justification { Val = JustificationValues.Left }),
+                new Run(CreateInlineDrawing(leftRelId, leftSize.Cx, leftSize.Cy, 1U, "LogoKiri"))));
+        }
+        else
+        {
+            leftCell.Append(new Paragraph());
+        }
+
+        var centerCell = new TableCell(new TableCellProperties(
+            new TableCellWidth { Width = "6812", Type = TableWidthUnitValues.Dxa },
+            new TableCellVerticalAlignment { Val = TableVerticalAlignmentValues.Center }));
+
+        if (!string.IsNullOrWhiteSpace(header.DinasTitle))
+        {
+            centerCell.Append(CreateKopParagraph(header.DinasTitle.Trim().ToUpperInvariant(), bold: true, fontSizePt: 11, spaceAfterTwips: 20));
+        }
+
+        centerCell.Append(CreateKopParagraph(schoolName.ToUpperInvariant(), bold: true, fontSizePt: 14, spaceAfterTwips: 20));
+
+        if (!string.IsNullOrWhiteSpace(schoolAddress))
+        {
+            centerCell.Append(CreateKopParagraph(schoolAddress, bold: false, fontSizePt: 9, spaceAfterTwips: 80));
+        }
+
+        var rightCell = new TableCell(new TableCellProperties(
+            new TableCellWidth { Width = "1300", Type = TableWidthUnitValues.Dxa },
+            new TableCellVerticalAlignment { Val = TableVerticalAlignmentValues.Center }));
+        if (rightRelId is not null)
+        {
+            rightCell.Append(new Paragraph(
+                new ParagraphProperties(new Justification { Val = JustificationValues.Right }),
+                new Run(CreateInlineDrawing(rightRelId, rightSize.Cx, rightSize.Cy, 2U, "LogoKanan"))));
+        }
+        else
+        {
+            rightCell.Append(new Paragraph());
+        }
+
+        table.Append(new TableRow(leftCell, centerCell, rightCell));
+        return table;
+    }
+
+    private static Paragraph CreateKopParagraph(string text, bool bold, int fontSizePt, int spaceAfterTwips)
+    {
+        var halfPoints = (fontSizePt * 2).ToString();
+        var runProps = new RunProperties(
+            new RunFonts { Ascii = "Calibri", HighAnsi = "Calibri", ComplexScript = "Calibri" },
+            new FontSize { Val = halfPoints },
+            new FontSizeComplexScript { Val = halfPoints });
+        if (bold)
+        {
+            runProps.Append(new Bold());
+        }
+
+        return new Paragraph(
+            new ParagraphProperties(
+                new Justification { Val = JustificationValues.Center },
+                new SpacingBetweenLines { Before = "0", After = spaceAfterTwips.ToString() }),
+            new Run(runProps, new Text(text) { Space = SpaceProcessingModeValues.Preserve }));
+    }
+
+    private static string? AddLogoImagePart(MainDocumentPart mainPart, string? imagePath)
+    {
+        if (string.IsNullOrWhiteSpace(imagePath) || !File.Exists(imagePath))
+        {
+            return null;
+        }
+
+        var contentType = Path.GetExtension(imagePath).ToLowerInvariant() switch
+        {
+            ".jpg" or ".jpeg" => "image/jpeg",
+            ".bmp" => "image/bmp",
+            ".gif" => "image/gif",
+            _ => "image/png"
+        };
+
+        var imagePart = mainPart.AddImagePart(contentType);
+        using var stream = File.OpenRead(imagePath);
+        imagePart.FeedData(stream);
+        return mainPart.GetIdOfPart(imagePart);
+    }
+
+    private static (long Cx, long Cy) CalculateLogoEmus(string? imagePath, int maxPx)
+    {
+        const long emusPerPixel = 9525L;
+        if (string.IsNullOrWhiteSpace(imagePath) || !File.Exists(imagePath))
+        {
+            return (maxPx * emusPerPixel, maxPx * emusPerPixel);
+        }
+
+        try
+        {
+            using var fs = File.OpenRead(imagePath);
+            using var img = Image.FromStream(fs);
+            var ratio = Math.Min((double)maxPx / img.Width, (double)maxPx / img.Height);
+            var cx = Math.Max(1L, (long)Math.Round(img.Width * ratio * emusPerPixel));
+            var cy = Math.Max(1L, (long)Math.Round(img.Height * ratio * emusPerPixel));
+            return (cx, cy);
+        }
+        catch
+        {
+            return (maxPx * emusPerPixel, maxPx * emusPerPixel);
+        }
+    }
+
+    private static Drawing CreateInlineDrawing(
+        string relationshipId,
+        long widthEmus,
+        long heightEmus,
+        uint docPrId,
+        string name)
+    {
+        return new Drawing(
+            new DW.Inline(
+                new DW.Extent { Cx = widthEmus, Cy = heightEmus },
+                new DW.EffectExtent { LeftEdge = 0L, TopEdge = 0L, RightEdge = 0L, BottomEdge = 0L },
+                new DW.DocProperties { Id = docPrId, Name = name },
+                new DW.NonVisualGraphicFrameDrawingProperties(
+                    new A.GraphicFrameLocks { NoChangeAspect = true }),
+                new A.Graphic(
+                    new A.GraphicData(
+                        new PIC.Picture(
+                            new PIC.NonVisualPictureProperties(
+                                new PIC.NonVisualDrawingProperties { Id = 0U, Name = name },
+                                new PIC.NonVisualPictureDrawingProperties()),
+                            new PIC.BlipFill(
+                                new A.Blip { Embed = relationshipId },
+                                new A.Stretch(new A.FillRectangle())),
+                            new PIC.ShapeProperties(
+                                new A.Transform2D(
+                                    new A.Offset { X = 0L, Y = 0L },
+                                    new A.Extents { Cx = widthEmus, Cy = heightEmus }),
+                                new A.PresetGeometry(new A.AdjustValueList()) { Preset = A.ShapeTypeValues.Rectangle }))
+                    )
+                    { Uri = "http://schemas.openxmlformats.org/drawingml/2006/picture" })
+            )
+            {
+                DistanceFromTop = 0U,
+                DistanceFromBottom = 0U,
+                DistanceFromLeft = 0U,
+                DistanceFromRight = 0U
+            });
+    }
+
     private static Table CreateSignatureTable(SchoolProfile? school)
     {
         var schoolName = Fallback(school?.SchoolName, "[Nama Sekolah]");
@@ -109,7 +297,7 @@ public sealed class LessonPlanExportService
 
         var table = new Table(
             new TableProperties(
-                new TableWidth { Width = "9072", Type = TableWidthUnitValues.Dxa },
+                new TableWidth { Width = "9412", Type = TableWidthUnitValues.Dxa },
                 new TableBorders(
                     new TopBorder { Val = BorderValues.None },
                     new BottomBorder { Val = BorderValues.None },
@@ -118,18 +306,18 @@ public sealed class LessonPlanExportService
                     new InsideHorizontalBorder { Val = BorderValues.None },
                     new InsideVerticalBorder { Val = BorderValues.None })),
             new TableGrid(
-                new GridColumn { Width = "4536" },
-                new GridColumn { Width = "4536" }));
+                new GridColumn { Width = "4706" },
+                new GridColumn { Width = "4706" }));
 
         var leftCell = new TableCell(
-            new TableCellProperties(new TableCellWidth { Width = "4536", Type = TableWidthUnitValues.Dxa }),
+            new TableCellProperties(new TableCellWidth { Width = "4706", Type = TableWidthUnitValues.Dxa }),
             CreateParagraph("Mengetahui,", JustificationValues.Left, false, 11, 0, 20),
             CreateParagraph($"Kepala {schoolName}", JustificationValues.Left, false, 11, 0, 760),
             CreateSignatureNameParagraph(principalName),
             CreateParagraph($"NIP. {principalNip}", JustificationValues.Left, false, 11, 0, 0));
 
         var rightCell = new TableCell(
-            new TableCellProperties(new TableCellWidth { Width = "4536", Type = TableWidthUnitValues.Dxa }),
+            new TableCellProperties(new TableCellWidth { Width = "4706", Type = TableWidthUnitValues.Dxa }),
             CreateParagraph("......................., ....................... 20....", JustificationValues.Left, false, 11, 0, 20),
             CreateParagraph("Guru Kelas / Mata Pelajaran", JustificationValues.Left, false, 11, 0, 760),
             CreateSignatureNameParagraph(teacherName),
@@ -265,7 +453,7 @@ public sealed class LessonPlanExportService
 
         if (bold)
         {
-            properties.AppendChild(new Bold());
+            properties.Append(new Bold());
         }
 
         return new Run(properties, new Text(text) { Space = SpaceProcessingModeValues.Preserve });
