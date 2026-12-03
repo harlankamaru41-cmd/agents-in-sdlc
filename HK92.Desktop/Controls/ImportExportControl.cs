@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Globalization;
+using System.IO;
 using System.Windows.Forms;
 using HK92.Desktop.Data;
 using HK92.Desktop.Models;
@@ -10,6 +11,7 @@ public sealed class ImportExportControl : UserControl
 {
     private static readonly Color Aubergine = Color.FromArgb(119, 33, 111);
     private static readonly Color OrangeAccent = Color.FromArgb(233, 84, 32);
+    private static readonly Color DangerRed = Color.FromArgb(192, 57, 43);
     private static readonly Color TextColor = Color.FromArgb(51, 51, 51);
     private static readonly Color MutedTextColor = Color.FromArgb(112, 107, 103);
     private static readonly Color CardBorderColor = Color.FromArgb(228, 224, 220);
@@ -28,10 +30,13 @@ public sealed class ImportExportControl : UserControl
     private readonly CheckBox _chkUpdateExisting = new();
     private readonly CheckBox _chkImportGrades = new();
     private readonly Label _importFileLabel = new();
+    private readonly Button _btnDeleteSelectedFile = new();
+    private readonly Button _btnRemovePreviewRow = new();
     private readonly DataGridView _previewGrid = new();
     private readonly Label _importSummaryLabel = new();
     private readonly Button _commitImportButton = new();
     private List<ImportPreviewRow> _currentPreview = [];
+    private string? _selectedImportFilePath;
 
     // --- KONTROL KOLOM KANAN: EXPORT DATA ---
     private readonly ComboBox _exportKind = new();
@@ -86,7 +91,7 @@ public sealed class ImportExportControl : UserControl
     }
 
     // =========================================================================
-    // KOLOM 1 (KIRI): PANEL IMPORT EXCEL & PDF
+    // KOLOM 1 (KIRI): PANEL IMPORT EXCEL & PDF + HAPUS FILE TIDAK PERLU
     // =========================================================================
     private Control BuildImportCard()
     {
@@ -95,7 +100,7 @@ public sealed class ImportExportControl : UserControl
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 6,
+            RowCount = 7,
             Padding = new Padding(18),
             Margin = Padding.Empty
         };
@@ -103,7 +108,8 @@ public sealed class ImportExportControl : UserControl
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));  // Header
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 62));  // Target Kelas & Mapel
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 84));  // Opsi Integrasi Siswa
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));  // Tombol Pilih File & Template
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));  // Baris Pilih File & Template
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));  // Baris Hapus Permanen File / Baris
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));  // Tabel Pratinjau
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));  // Footer Simpan
 
@@ -119,7 +125,7 @@ public sealed class ImportExportControl : UserControl
         });
         header.Controls.Add(new Label
         {
-            Text = "Baca file .xlsx / .pdf, cocokkan dengan Data Siswa, dan pratinjau sebelum simpan.",
+            Text = "Baca file .xlsx / .pdf, pratinjau sebelum simpan, atau hapus permanen file yang tidak perlu.",
             Location = new Point(0, 26),
             AutoSize = true,
             ForeColor = MutedTextColor,
@@ -192,34 +198,34 @@ public sealed class ImportExportControl : UserControl
             FlowDirection = FlowDirection.LeftToRight,
             WrapContents = false,
             Margin = Padding.Empty,
-            Padding = new Padding(0, 4, 0, 0)
+            Padding = new Padding(0, 2, 0, 0)
         };
 
         var btnBrowse = new Button
         {
             Text = "Pilih File Excel / PDF...",
-            Width = 175,
-            Height = 34,
+            Width = 165,
+            Height = 32,
             BackColor = Aubergine,
             ForeColor = Color.White,
             FlatStyle = FlatStyle.Flat,
             Cursor = Cursors.Hand,
-            Font = new Font("Segoe UI", 9F, FontStyle.Bold)
+            Font = new Font("Segoe UI", 8.8F, FontStyle.Bold)
         };
         btnBrowse.FlatAppearance.BorderSize = 0;
         btnBrowse.Click += OnBrowseImportFile;
 
         var btnTemplate = new Button
         {
-            Text = "Unduh Template Excel",
-            Width = 160,
-            Height = 34,
+            Text = "Template Excel",
+            Width = 115,
+            Height = 32,
             BackColor = Color.White,
             ForeColor = TextColor,
             FlatStyle = FlatStyle.Flat,
             Cursor = Cursors.Hand,
-            Margin = new Padding(8, 0, 10, 0),
-            Font = new Font("Segoe UI", 8.8F)
+            Margin = new Padding(6, 0, 8, 0),
+            Font = new Font("Segoe UI", 8.5F)
         };
         btnTemplate.FlatAppearance.BorderColor = CardBorderColor;
         btnTemplate.Click += OnDownloadTemplate;
@@ -227,7 +233,7 @@ public sealed class ImportExportControl : UserControl
         _importFileLabel.Text = "Belum ada file dipilih";
         _importFileLabel.AutoSize = true;
         _importFileLabel.ForeColor = MutedTextColor;
-        _importFileLabel.Padding = new Padding(0, 8, 0, 0);
+        _importFileLabel.Padding = new Padding(0, 7, 0, 0);
         _importFileLabel.Font = new Font("Segoe UI", 8.5F, FontStyle.Italic);
 
         fileBar.Controls.Add(btnBrowse);
@@ -235,11 +241,66 @@ public sealed class ImportExportControl : UserControl
         fileBar.Controls.Add(_importFileLabel);
         layout.Controls.Add(fileBar, 0, 3);
 
-        // 5. Tabel Pratinjau Import
-        ConfigurePreviewGrid();
-        layout.Controls.Add(_previewGrid, 0, 4);
+        // 5. Baris Hapus Permanen File Tidak Perlu / Baris Pratinjau
+        var cleanupBar = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            Margin = Padding.Empty,
+            Padding = new Padding(0, 2, 0, 2)
+        };
 
-        // 6. Footer Status & Tombol Simpan Import
+        _btnRemovePreviewRow.Text = "Hapus Baris Terpilih";
+        _btnRemovePreviewRow.Width = 138;
+        _btnRemovePreviewRow.Height = 30;
+        _btnRemovePreviewRow.BackColor = Color.White;
+        _btnRemovePreviewRow.ForeColor = TextColor;
+        _btnRemovePreviewRow.FlatStyle = FlatStyle.Flat;
+        _btnRemovePreviewRow.Cursor = Cursors.Hand;
+        _btnRemovePreviewRow.Enabled = false;
+        _btnRemovePreviewRow.Font = new Font("Segoe UI", 8.4F);
+        _btnRemovePreviewRow.FlatAppearance.BorderColor = CardBorderColor;
+        _btnRemovePreviewRow.Click += OnRemoveSelectedPreviewRow;
+
+        _btnDeleteSelectedFile.Text = "Hapus Permanen File Ini";
+        _btnDeleteSelectedFile.Width = 160;
+        _btnDeleteSelectedFile.Height = 30;
+        _btnDeleteSelectedFile.BackColor = Color.FromArgb(253, 236, 234);
+        _btnDeleteSelectedFile.ForeColor = DangerRed;
+        _btnDeleteSelectedFile.FlatStyle = FlatStyle.Flat;
+        _btnDeleteSelectedFile.Cursor = Cursors.Hand;
+        _btnDeleteSelectedFile.Enabled = false;
+        _btnDeleteSelectedFile.Margin = new Padding(6, 0, 0, 0);
+        _btnDeleteSelectedFile.Font = new Font("Segoe UI", 8.4F, FontStyle.Bold);
+        _btnDeleteSelectedFile.FlatAppearance.BorderColor = Color.FromArgb(230, 176, 170);
+        _btnDeleteSelectedFile.Click += OnDeleteSelectedImportFilePermanently;
+
+        var btnManageUnneededFiles = new Button
+        {
+            Text = "Hapus Permanen File Tidak Perlu...",
+            Width = 205,
+            Height = 30,
+            BackColor = Color.FromArgb(253, 236, 234),
+            ForeColor = DangerRed,
+            FlatStyle = FlatStyle.Flat,
+            Cursor = Cursors.Hand,
+            Margin = new Padding(6, 0, 0, 0),
+            Font = new Font("Segoe UI", 8.4F, FontStyle.Bold)
+        };
+        btnManageUnneededFiles.FlatAppearance.BorderColor = Color.FromArgb(230, 176, 170);
+        btnManageUnneededFiles.Click += OnOpenPermanentFileCleanupDialog;
+
+        cleanupBar.Controls.Add(_btnRemovePreviewRow);
+        cleanupBar.Controls.Add(_btnDeleteSelectedFile);
+        cleanupBar.Controls.Add(btnManageUnneededFiles);
+        layout.Controls.Add(cleanupBar, 0, 4);
+
+        // 6. Tabel Pratinjau Import
+        ConfigurePreviewGrid();
+        layout.Controls.Add(_previewGrid, 0, 5);
+
+        // 7. Footer Status & Tombol Simpan Import
         var footer = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -270,7 +331,7 @@ public sealed class ImportExportControl : UserControl
 
         footer.Controls.Add(_importSummaryLabel, 0, 0);
         footer.Controls.Add(_commitImportButton, 1, 0);
-        layout.Controls.Add(footer, 0, 5);
+        layout.Controls.Add(footer, 0, 6);
 
         card.Controls.Add(layout);
         return card;
@@ -537,6 +598,8 @@ public sealed class ImportExportControl : UserControl
         _previewGrid.AllowUserToResizeRows = false;
         _previewGrid.ReadOnly = true;
         _previewGrid.RowHeadersVisible = false;
+        _previewGrid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+        _previewGrid.MultiSelect = false;
         _previewGrid.BackgroundColor = Color.White;
         _previewGrid.BorderStyle = BorderStyle.FixedSingle;
         _previewGrid.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
@@ -607,41 +670,15 @@ public sealed class ImportExportControl : UserControl
         {
             var fallbackClass = (_importClassroom.SelectedItem as LookupItem)?.Name ?? "Kelas 1";
             var existing = _students.GetAll(includeArchived: true, academicPeriodId: _period?.Id);
+            _selectedImportFilePath = dialog.FileName;
             _currentPreview = DataTransferService.PreviewImport(dialog.FileName, fallbackClass, existing);
 
             _importFileLabel.Text = Path.GetFileName(dialog.FileName);
             _importFileLabel.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
             _importFileLabel.ForeColor = TextColor;
+            _btnDeleteSelectedFile.Enabled = File.Exists(_selectedImportFilePath);
 
-            _previewGrid.Rows.Clear();
-            foreach (var row in _currentPreview)
-            {
-                int idx = _previewGrid.Rows.Add(
-                    row.RowNumber,
-                    row.FullName,
-                    row.Nisn ?? "-",
-                    row.ClassroomName,
-                    row.DailyAverage?.ToString("0.##", CultureInfo.CurrentCulture) ?? "-",
-                    row.EarlySummative?.ToString("0.##", CultureInfo.CurrentCulture) ?? "-",
-                    row.FinalSummative?.ToString("0.##", CultureInfo.CurrentCulture) ?? "-",
-                    row.ActionLabel);
-
-                if (!row.IsValid)
-                {
-                    _previewGrid.Rows[idx].DefaultCellStyle.BackColor = Color.FromArgb(255, 235, 235);
-                }
-                else if (row.MatchedStudentId is null)
-                {
-                    _previewGrid.Rows[idx].DefaultCellStyle.BackColor = Color.FromArgb(236, 249, 240);
-                }
-            }
-
-            int validCount = _currentPreview.Count(r => r.IsValid);
-            int newCount = _currentPreview.Count(r => r.IsValid && r.MatchedStudentId is null);
-            int updateCount = _currentPreview.Count(r => r.IsValid && r.MatchedStudentId is not null);
-
-            _importSummaryLabel.Text = $"Terbaca {_currentPreview.Count} baris ({newCount} siswa baru, {updateCount} siswa lama).";
-            _commitImportButton.Enabled = validCount > 0;
+            RefreshPreviewGridDisplay();
         }
         catch (Exception ex)
         {
@@ -652,6 +689,308 @@ public sealed class ImportExportControl : UserControl
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);
         }
+    }
+
+    private void RefreshPreviewGridDisplay()
+    {
+        _previewGrid.Rows.Clear();
+        foreach (var row in _currentPreview)
+        {
+            int idx = _previewGrid.Rows.Add(
+                row.RowNumber,
+                row.FullName,
+                row.Nisn ?? "-",
+                row.ClassroomName,
+                row.DailyAverage?.ToString("0.##", CultureInfo.CurrentCulture) ?? "-",
+                row.EarlySummative?.ToString("0.##", CultureInfo.CurrentCulture) ?? "-",
+                row.FinalSummative?.ToString("0.##", CultureInfo.CurrentCulture) ?? "-",
+                row.ActionLabel);
+
+            if (!row.IsValid)
+            {
+                _previewGrid.Rows[idx].DefaultCellStyle.BackColor = Color.FromArgb(255, 235, 235);
+            }
+            else if (row.MatchedStudentId is null)
+            {
+                _previewGrid.Rows[idx].DefaultCellStyle.BackColor = Color.FromArgb(236, 249, 240);
+            }
+        }
+
+        int validCount = _currentPreview.Count(r => r.IsValid);
+        int newCount = _currentPreview.Count(r => r.IsValid && r.MatchedStudentId is null);
+        int updateCount = _currentPreview.Count(r => r.IsValid && r.MatchedStudentId is not null);
+
+        _importSummaryLabel.Text = _currentPreview.Count == 0
+            ? "Pilih file .xlsx atau .pdf untuk melihat pratinjau."
+            : $"Terbaca {_currentPreview.Count} baris ({newCount} siswa baru, {updateCount} siswa lama).";
+        _commitImportButton.Enabled = validCount > 0;
+        _btnRemovePreviewRow.Enabled = _currentPreview.Count > 0;
+    }
+
+    private void OnRemoveSelectedPreviewRow(object? sender, EventArgs e)
+    {
+        if (_previewGrid.CurrentRow is null)
+            return;
+
+        int rowIndex = _previewGrid.CurrentRow.Index;
+        if (rowIndex < 0 || rowIndex >= _currentPreview.Count)
+            return;
+
+        _currentPreview.RemoveAt(rowIndex);
+        RefreshPreviewGridDisplay();
+    }
+
+    private void OnDeleteSelectedImportFilePermanently(object? sender, EventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(_selectedImportFilePath) || !File.Exists(_selectedImportFilePath))
+        {
+            _selectedImportFilePath = null;
+            _btnDeleteSelectedFile.Enabled = false;
+            return;
+        }
+
+        string fileName = Path.GetFileName(_selectedImportFilePath);
+        var confirm = MessageBox.Show(
+            FindForm(),
+            $"Apakah Anda yakin ingin MENGHAPUS PERMANEN file berikut dari komputer?\n\n" +
+            $"Nama File: {fileName}\n" +
+            $"Lokasi: {_selectedImportFilePath}\n\n" +
+            $"Peringatan: File yang dihapus permanen tidak masuk ke Recycle Bin dan tidak dapat dikembalikan.",
+            "Konfirmasi Hapus File Permanen",
+            MessageBoxButtons.YesNo,
+            MessageBoxIcon.Warning);
+
+        if (confirm != DialogResult.Yes)
+            return;
+
+        try
+        {
+            File.Delete(_selectedImportFilePath);
+            _selectedImportFilePath = null;
+            _currentPreview.Clear();
+            _importFileLabel.Text = "File telah dihapus permanen";
+            _importFileLabel.ForeColor = DangerRed;
+            _btnDeleteSelectedFile.Enabled = false;
+            RefreshPreviewGridDisplay();
+
+            MessageBox.Show(
+                FindForm(),
+                $"File '{fileName}' berhasil dihapus permanen.",
+                "File Dihapus Permanen",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                FindForm(),
+                $"Gagal menghapus file (pastikan file tidak sedang dibuka di Excel/PDF Viewer):\n{ex.Message}",
+                "Gagal Menghapus File",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+        }
+    }
+
+    private void OnOpenPermanentFileCleanupDialog(object? sender, EventArgs e)
+    {
+        string appDataDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "HK92");
+        string backupDir = Path.Combine(appDataDir, "Backups");
+
+        var candidateFiles = new List<FileInfo>();
+        if (Directory.Exists(backupDir))
+        {
+            candidateFiles.AddRange(new DirectoryInfo(backupDir).GetFiles("*.*"));
+        }
+
+        using var dlg = new Form
+        {
+            Text = "Hapus Permanen File Tidak Perlu (Backup & Dokumen Lama)",
+            Size = new Size(700, 480),
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MaximizeBox = false,
+            MinimizeBox = false,
+            BackColor = Color.White,
+            Font = new Font("Segoe UI", 9.2F)
+        };
+
+        var layout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 4,
+            Padding = new Padding(14)
+        };
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+        var lblDesc = new Label
+        {
+            Text = "Centang file cadangan (backup) otomatis atau pilih file dokumen dari folder lain untuk dihapus permanen:",
+            AutoSize = true,
+            ForeColor = TextColor,
+            Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+            Margin = new Padding(0, 0, 0, 6)
+        };
+
+        var topActions = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            FlowDirection = FlowDirection.LeftToRight,
+            Margin = new Padding(0, 0, 0, 6)
+        };
+
+        var chkList = new CheckedListBox
+        {
+            Dock = DockStyle.Fill,
+            CheckOnClick = true,
+            BorderStyle = BorderStyle.FixedSingle
+        };
+
+        var fileItems = new List<FileInfo>();
+
+        void AddFilesToChecklist(IEnumerable<FileInfo> files)
+        {
+            foreach (var fi in files.OrderByDescending(f => f.LastWriteTime))
+            {
+                if (fileItems.Any(x => string.Equals(x.FullName, fi.FullName, StringComparison.OrdinalIgnoreCase)))
+                    continue;
+
+                fileItems.Add(fi);
+                double kb = Math.Max(1, Math.Round(fi.Length / 1024.0, 1));
+                chkList.Items.Add($"{fi.Name}   ({kb} KB  •  {fi.LastWriteTime:dd/MM/yyyy HH:mm})   [{fi.DirectoryName}]", false);
+            }
+        }
+
+        AddFilesToChecklist(candidateFiles);
+
+        var btnAddOtherFiles = new Button
+        {
+            Text = "+ Pilih File Tidak Perlu dari Folder Lain...",
+            AutoSize = true,
+            Height = 30,
+            BackColor = SubtleBg,
+            ForeColor = TextColor,
+            FlatStyle = FlatStyle.Flat,
+            Cursor = Cursors.Hand
+        };
+        btnAddOtherFiles.FlatAppearance.BorderColor = CardBorderColor;
+        btnAddOtherFiles.Click += (_, _) =>
+        {
+            using var ofd = new OpenFileDialog
+            {
+                Title = "Pilih File Tidak Perlu untuk Dihapus Permanen",
+                Filter = "Semua File (*.*)|*.*|Dokumen Excel & PDF (*.xlsx;*.pdf;*.docx)|*.xlsx;*.pdf;*.docx",
+                Multiselect = true
+            };
+            if (ofd.ShowDialog(dlg) == DialogResult.OK)
+            {
+                AddFilesToChecklist(ofd.FileNames.Select(p => new FileInfo(p)));
+            }
+        };
+
+        var btnSelectAll = new Button
+        {
+            Text = "Centang Semua",
+            AutoSize = true,
+            Height = 30,
+            BackColor = Color.White,
+            ForeColor = TextColor,
+            FlatStyle = FlatStyle.Flat,
+            Cursor = Cursors.Hand,
+            Margin = new Padding(8, 0, 0, 0)
+        };
+        btnSelectAll.FlatAppearance.BorderColor = CardBorderColor;
+        btnSelectAll.Click += (_, _) =>
+        {
+            for (int i = 0; i < chkList.Items.Count; i++)
+                chkList.SetItemChecked(i, true);
+        };
+
+        topActions.Controls.Add(btnAddOtherFiles);
+        topActions.Controls.Add(btnSelectAll);
+
+        var bottomBar = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            FlowDirection = FlowDirection.RightToLeft,
+            Margin = new Padding(0, 8, 0, 0)
+        };
+
+        var btnDeleteChecked = new Button
+        {
+            Text = "Hapus Permanen File Tercentang",
+            AutoSize = true,
+            Height = 34,
+            Padding = new Padding(12, 0, 12, 0),
+            BackColor = DangerRed,
+            ForeColor = Color.White,
+            FlatStyle = FlatStyle.Flat,
+            Cursor = Cursors.Hand,
+            Font = new Font("Segoe UI", 9F, FontStyle.Bold)
+        };
+        btnDeleteChecked.FlatAppearance.BorderSize = 0;
+        btnDeleteChecked.Click += (_, _) =>
+        {
+            var selectedIndices = chkList.CheckedIndices.Cast<int>().OrderByDescending(i => i).ToList();
+            if (selectedIndices.Count == 0)
+            {
+                MessageBox.Show(dlg, "Centang minimal satu file terlebih dahulu.", "Belum Ada File Dipilih", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            var confirm = MessageBox.Show(
+                dlg,
+                $"Hapus permanen {selectedIndices.Count} file yang dicentang?\n\nFile yang sudah dihapus tidak dapat dipulihkan kembali.",
+                "Konfirmasi Hapus Permanen",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning);
+
+            if (confirm != DialogResult.Yes)
+                return;
+
+            int deleted = 0;
+            foreach (int idx in selectedIndices)
+            {
+                var fi = fileItems[idx];
+                try
+                {
+                    if (fi.Exists)
+                        fi.Delete();
+
+                    fileItems.RemoveAt(idx);
+                    chkList.Items.RemoveAt(idx);
+                    deleted++;
+                }
+                catch
+                {
+                    // Lewati file yang sedang terkunci oleh proses lain
+                }
+            }
+
+            MessageBox.Show(
+                dlg,
+                $"Berhasil menghapus permanen {deleted} file yang tidak diperlukan.",
+                "Pembersihan File Selesai",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+        };
+
+        bottomBar.Controls.Add(btnDeleteChecked);
+
+        layout.Controls.Add(lblDesc, 0, 0);
+        layout.Controls.Add(topActions, 0, 1);
+        layout.Controls.Add(chkList, 0, 2);
+        layout.Controls.Add(bottomBar, 0, 3);
+
+        dlg.Controls.Add(layout);
+        dlg.ShowDialog(FindForm());
     }
 
     private void OnDownloadTemplate(object? sender, EventArgs e)
@@ -937,4 +1276,3 @@ public sealed class ImportExportControl : UserControl
         Font = new Font("Segoe UI", 8.5F, FontStyle.Bold)
     };
 }
-

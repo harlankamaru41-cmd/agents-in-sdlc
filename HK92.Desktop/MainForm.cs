@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 using HK92.Desktop.Controls;
@@ -127,10 +129,12 @@ public sealed class MainForm : Form
             ("Nilai Harian", "📝  Nilai Harian"),
             ("Sumatif Awal", "📊  Sumatif Awal"),
             ("Sumatif Akhir", "🎯  Sumatif Akhir"),
+            ("Input Rapor", "📋  Input Rapor"),
             ("Import Data", "📥  Import Data"),
             ("Rekap Nilai", "📈  Rekap Nilai"),
             ("Cetak / Download", "🖨️  Cetak / Download"),
             ("Teacher Assist", "✨  Teacher Assist"),
+            ("Dapodik", "🔄  Dapodik & e-Rapor"),
             ("Pengaturan", "⚙️  Pengaturan")
         ];
 
@@ -232,7 +236,7 @@ public sealed class MainForm : Form
 
     private void NavigateTo(string page)
     {
-        _pageTitle.Text = page;
+        _pageTitle.Text = page == "Input Rapor" ? "Input Nilai Rapor Langsung (Leger)" : page;
         UpdatePeriodTitle();
         foreach (var entry in _navigationButtons)
         {
@@ -250,7 +254,7 @@ public sealed class MainForm : Form
             control.Dispose();
         }
 
-        _pageBody.Padding = page is "Import Data" or "Teacher Assist"
+        _pageBody.Padding = page is "Import Data" or "Teacher Assist" or "Input Rapor" or "Dapodik"
             ? new Padding(14, 8, 14, 14)
             : new Padding(28, 10, 28, 24);
 
@@ -279,10 +283,12 @@ public sealed class MainForm : Form
                 RefreshDashboard,
                 () => NavigateTo("Data Siswa"),
                 () => NavigateTo("Pengaturan")),
+            "Input Rapor" => new DirectReportInputControl(),
             "Import Data" => new ImportExportControl(_students, _academic, _grades, RefreshDashboard),
             "Rekap Nilai" => new GradeReportControl(_academic, _grades),
             "Cetak / Download" => new PrintExportControl(_students, _academic, _grades),
             "Teacher Assist" => new TeacherAssistControl(_academic, _lessonPlans),
+            "Dapodik" => new DapodikSyncControl(RefreshDashboard),
             "Pengaturan" => new SettingsControl(_academic, RefreshDashboard),
             _ => CreatePlaceholder(page)
         });
@@ -421,7 +427,7 @@ public sealed class MainForm : Form
             ("📝", "Nilai Harian", "Penilaian formatif harian", "Nilai Harian", false),
             ("📊", "Sumatif Awal", "Asesmen diagnostik awal", "Sumatif Awal", false),
             ("🎯", "Sumatif Akhir", "Penilaian akhir materi", "Sumatif Akhir", false),
-            ("📥", "Import Data", "Impor nilai dari file Excel", "Import Data", false),
+            ("📋", "Input Rapor", "Leger nilai & deskripsi otomatis", "Input Rapor", true),
             ("📈", "Rekap Nilai", "Nilai akhir, KKTP & WA wali", "Rekap Nilai", false),
             ("🖨️", "Cetak / Rapor", "Ekspor rekap & dokumen rapor", "Cetak / Download", false),
             ("✨", "Teacher Assist & P5", "Modul Ajar AI & Laporan P5", "Teacher Assist", true),
@@ -461,6 +467,7 @@ public sealed class MainForm : Form
             ("📝  Nilai Harian", "Nilai Harian"),
             ("📊  Sumatif Awal", "Sumatif Awal"),
             ("🎯  Sumatif Akhir", "Sumatif Akhir"),
+            ("📋  Input Nilai Rapor Langsung", "Input Rapor"),
             ("📥  Import Data Excel", "Import Data"),
             ("📈  Rekap Nilai & WA Wali", "Rekap Nilai"),
             ("🖨️  Cetak / Download", "Cetak / Download"),
@@ -563,6 +570,7 @@ public sealed class MainForm : Form
         "Nilai Harian" => "Input nilai harian siswa per mata pelajaran dan periode.",
         "Sumatif Awal" => "Input nilai sumatif awal siswa per mata pelajaran dan periode.",
         "Sumatif Akhir" => "Input nilai sumatif akhir siswa per mata pelajaran dan periode.",
+        "Input Rapor" => "Input nilai rapor langsung dalam format leger lengkap dengan penyusunan deskripsi capaian kompetensi otomatis.",
         "Import Data" => "Impor nilai dari Excel dengan validasi dan pratinjau sebelum penyimpanan.",
         "Rekap Nilai" => "Hitung nilai akhir dari komponen dan tampilkan status ketuntasan.",
         "Cetak / Download" => "Pratinjau dan ekspor rekap nilai untuk dicetak atau diunduh.",

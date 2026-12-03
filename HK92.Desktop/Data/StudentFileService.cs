@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using ClosedXML.Excel;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
@@ -55,7 +56,6 @@ internal static class StudentFileService
             row++;
         }
 
-        // Gabungkan kelas bawaan SD (Kelas 1 - Kelas 6) dengan kelas tambahan dari database
         var classOptions = DefaultSdClassrooms
             .Concat(classrooms.Select(c => c.Name))
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -71,7 +71,6 @@ internal static class StudentFileService
         }
         refSheet.Columns().AdjustToContents();
 
-        // Pasang dropdown pilihan kelas pada kolom D (baris 2 s.d. 500)
         var validation = sheet.Range("D2:D500").CreateDataValidation();
         validation.List(refSheet.Range(2, 1, classOptions.Count + 1, 1), true);
         validation.ShowErrorMessage = false;
@@ -156,14 +155,26 @@ internal static class StudentFileService
             return result;
         }
 
-        var headerCells = usedRows[0].CellsUsed()
+        // Cari baris header yang mengandung kata "Nama" (jika ada kop sekolah di baris 1-5)
+        int headerRowIdx = 0;
+        for (int i = 0; i < Math.Min(usedRows.Count, 10); i++)
+        {
+            var texts = usedRows[i].CellsUsed().Select(c => c.GetString().Trim()).ToList();
+            if (texts.Any(t => t.Contains("nama", StringComparison.OrdinalIgnoreCase)))
+            {
+                headerRowIdx = i;
+                break;
+            }
+        }
+
+        var headerCells = usedRows[headerRowIdx].CellsUsed()
             .ToDictionary(c => c.Address.ColumnNumber, c => c.GetString().Trim());
         var map = DetectColumnMap(headerCells);
 
-        foreach (var row in usedRows.Skip(1))
+        foreach (var row in usedRows.Skip(headerRowIdx + 1))
         {
-            var fullName = row.Cell(map.NameCol).GetString().Trim();
-            if (string.IsNullOrWhiteSpace(fullName))
+            var rawName = row.Cell(map.NameCol).GetString().Trim();
+            if (IsNonStudentLine(rawName))
             {
                 continue;
             }
@@ -172,7 +183,14 @@ internal static class StudentFileService
             var nisn = map.NisnCol > 0 ? Normalize(row.Cell(map.NisnCol).GetString()) : null;
             var className = map.ClassCol > 0 ? row.Cell(map.ClassCol).GetString().Trim() : string.Empty;
 
-            result.Add(CreateStudent(fullName, nis, nisn, className, academic));
+            if (TryParseCombinedLine(rawName, out var parsedName, out var parsedNisn, out var parsedClass))
+            {
+                rawName = parsedName;
+                nisn ??= parsedNisn;
+                if (string.IsNullOrWhiteSpace(className)) className = parsedClass;
+            }
+
+            result.Add(CreateStudent(rawName, nis, nisn, className, academic));
         }
 
         return result;
@@ -205,8 +223,8 @@ internal static class StudentFileService
                 continue;
             }
 
-            var fullName = cells[map.NameCol - 1];
-            if (string.IsNullOrWhiteSpace(fullName))
+            var rawName = cells[map.NameCol - 1];
+            if (IsNonStudentLine(rawName))
             {
                 continue;
             }
@@ -215,7 +233,14 @@ internal static class StudentFileService
             var nisn = map.NisnCol > 0 && cells.Count >= map.NisnCol ? Normalize(cells[map.NisnCol - 1]) : null;
             var className = map.ClassCol > 0 && cells.Count >= map.ClassCol ? cells[map.ClassCol - 1] : string.Empty;
 
-            result.Add(CreateStudent(fullName, nis, nisn, className, academic));
+            if (TryParseCombinedLine(rawName, out var parsedName, out var parsedNisn, out var parsedClass))
+            {
+                rawName = parsedName;
+                nisn ??= parsedNisn;
+                if (string.IsNullOrWhiteSpace(className)) className = parsedClass;
+            }
+
+            result.Add(CreateStudent(rawName, nis, nisn, className, academic));
         }
 
         return result;
@@ -234,25 +259,133 @@ internal static class StudentFileService
 
             foreach (var line in lines)
             {
-                var lineText = string.Join(" ", line.OrderBy(w => w.BoundingBox.Left).Select(w => w.Text));
-                var parts = lineText.Split(['|', '\t'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-                if (parts.Length < 1 || parts[0].Contains("Nama", StringComparison.OrdinalIgnoreCase))
+                var orderedWords = line.OrderBy(w => w.BoundingBox.Left).ToList();
+                var lineText = string.Join(" ", orderedWords.Select(w => w.Text)).Trim();
+                if (IsNonStudentLine(lineText))
+                {
+                    continue;
+                }
+
+                // 1. Format Dapodik / Emis tergabung: "1 Safitri 3163113327 P - Islam Kelas 4 Aktif"
+                if (TryParseCombinedLine(lineText, out var cName, out var cNisn, out var cClass))
+                {
+                    result.Add(CreateStudent(cName, null, cNisn, cClass, academic));
+                    continue;
+                }
+
+                // 2. Format pemisah tab / pipa / spasi lebar antar kolom PDF
+                var parts = lineText.Contains('|') || lineText.Contains('\t')
+                    ? lineText.Split(['|', '\t'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                    : SplitByLargeColumnGap(orderedWords);
+
+                if (parts.Length < 1)
                 {
                     continue;
                 }
 
                 int offset = int.TryParse(parts[0], out _) && parts.Length > 1 ? 1 : 0;
+                var fullName = parts[offset].Trim();
+                if (IsNonStudentLine(fullName))
+                {
+                    continue;
+                }
 
-                var fullName = parts[offset];
                 var nis = parts.Length > offset + 1 ? Normalize(parts[offset + 1]) : null;
                 var nisn = parts.Length > offset + 2 ? Normalize(parts[offset + 2]) : null;
-                var className = parts.Length > offset + 3 ? parts[offset + 3] : string.Empty;
+                var className = parts.Length > offset + 3 ? parts[offset + 3].Trim() : string.Empty;
 
                 result.Add(CreateStudent(fullName, nis, nisn, className, academic));
             }
         }
 
         return result;
+    }
+
+    private static string[] SplitByLargeColumnGap(List<UglyToad.PdfPig.Content.Word> words)
+    {
+        if (words.Count == 0)
+            return [];
+
+        var cols = new List<string>();
+        var current = new List<string> { words[0].Text };
+
+        for (int i = 1; i < words.Count; i++)
+        {
+            double gap = words[i].BoundingBox.Left - words[i - 1].BoundingBox.Right;
+            if (gap > 14.0)
+            {
+                cols.Add(string.Join(" ", current));
+                current.Clear();
+            }
+            current.Add(words[i].Text);
+        }
+
+        if (current.Count > 0)
+            cols.Add(string.Join(" ", current));
+
+        return [.. cols];
+    }
+
+    private static bool TryParseCombinedLine(
+        string text,
+        out string fullName,
+        out string? nisn,
+        out string classroom)
+    {
+        fullName = string.Empty;
+        nisn = null;
+        classroom = string.Empty;
+
+        // Pola: [No opsional] [Nama Lengkap] [NISN 8-12 digit] [L/P] ... [Kelas 1-6] [Aktif opsional]
+        var match = Regex.Match(
+            text.Trim(),
+            @"^(?:\d+[\.\)]?\s+)?(?<name>[A-Za-zÀ-ÿ\s\.\-\']{2,}?)\s+(?<nisn>\d{8,12})\s+[LP]\b.*?\b(?:Kelas\s*)?(?<cls>[1-6])\b",
+            RegexOptions.IgnoreCase);
+
+        if (!match.Success)
+            return false;
+
+        fullName = Regex.Replace(match.Groups["name"].Value.Trim(), @"\s+", " ");
+        nisn = match.Groups["nisn"].Value.Trim();
+        classroom = $"Kelas {match.Groups["cls"].Value}";
+        return !IsNonStudentLine(fullName);
+    }
+
+    private static bool IsNonStudentLine(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return true;
+
+        var t = text.Trim();
+        if (t.Length < 2 || double.TryParse(t, out _))
+            return true;
+
+        if (t.Equals("Nama", StringComparison.OrdinalIgnoreCase) ||
+            t.Equals("Nama Siswa", StringComparison.OrdinalIgnoreCase) ||
+            t.Equals("Nama Lengkap", StringComparison.OrdinalIgnoreCase) ||
+            t.StartsWith("No ", StringComparison.OrdinalIgnoreCase) ||
+            t.StartsWith("No.", StringComparison.OrdinalIgnoreCase) ||
+            t.StartsWith("Total:", StringComparison.OrdinalIgnoreCase) ||
+            t.StartsWith("Jumlah", StringComparison.OrdinalIgnoreCase) ||
+            t.StartsWith("SD NEGERI", StringComparison.OrdinalIgnoreCase) ||
+            t.StartsWith("SDN ", StringComparison.OrdinalIgnoreCase) ||
+            t.StartsWith("DAFTAR ", StringComparison.OrdinalIgnoreCase) ||
+            t.StartsWith("DATA SISWA", StringComparison.OrdinalIgnoreCase) ||
+            t.StartsWith("LAPORAN ", StringComparison.OrdinalIgnoreCase) ||
+            t.StartsWith("TAHUN AJARAN", StringComparison.OrdinalIgnoreCase) ||
+            t.StartsWith("SEMESTER", StringComparison.OrdinalIgnoreCase) ||
+            t.Contains("Kepala Sekolah", StringComparison.OrdinalIgnoreCase) ||
+            t.Contains("Wali Kelas", StringComparison.OrdinalIgnoreCase) ||
+            t.Contains("NIP.", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        // Baris tanggal kota seperti "TOLI-TOLI, 16 November 2026"
+        if (Regex.IsMatch(t, @"^[A-Z\s\-]+,\s*\d{1,2}\s+[A-Za-z]+\s+\d{4}$"))
+            return true;
+
+        return false;
     }
 
     private static (int NameCol, int NisCol, int NisnCol, int ClassCol) DetectColumnMap(
@@ -323,7 +456,6 @@ internal static class StudentFileService
             return null;
         }
 
-        // Jika diisi angka saja (misal "1" s.d. "6"), seragamkan menjadi "Kelas 1" s.d. "Kelas 6"
         if (int.TryParse(clean, out int grade) && grade is >= 1 and <= 6)
         {
             clean = $"Kelas {grade}";
@@ -362,6 +494,12 @@ internal static class StudentFileService
             || NormalizeClassKey(c.Name).Equals(inputKey, StringComparison.OrdinalIgnoreCase));
     }
 
-    private static string? Normalize(string? value) =>
-        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    private static string? Normalize(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return null;
+
+        var clean = value.Trim().TrimStart('\'').Trim();
+        return string.IsNullOrWhiteSpace(clean) || clean == "-" ? null : clean;
+    }
 }

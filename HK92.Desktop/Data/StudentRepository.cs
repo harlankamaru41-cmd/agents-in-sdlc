@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using HK92.Desktop.Models;
 using Microsoft.Data.Sqlite;
 
@@ -134,6 +135,150 @@ public sealed class StudentRepository(Database database)
         command.Parameters.AddWithValue("@isActive", isActive ? 1 : 0);
         command.Parameters.AddWithValue("@id", id);
         command.ExecuteNonQuery();
+    }
+
+    public void DeletePermanent(int id)
+    {
+        using var connection = database.OpenConnection();
+        using var transaction = connection.BeginTransaction();
+
+        string? studentName = null;
+        using (var nameCmd = connection.CreateCommand())
+        {
+            nameCmd.Transaction = transaction;
+            nameCmd.CommandText = "SELECT FullName FROM Students WHERE Id = @id LIMIT 1;";
+            nameCmd.Parameters.AddWithValue("@id", id);
+            object? raw = nameCmd.ExecuteScalar();
+            if (raw != null && raw != DBNull.Value)
+                studentName = Convert.ToString(raw);
+        }
+
+        // Hapus data relasi anak (Enrollments, nilai, dll.) jika ada sebelum menghapus Students
+        DeleteFromTableIfExists(connection, transaction, "Enrollments", "StudentId = @id", id, null);
+        DeleteFromTableIfExists(connection, transaction, "DailyScores", "StudentId = @id", id, null);
+        DeleteFromTableIfExists(connection, transaction, "MidtermScores", "StudentId = @id", id, null);
+        DeleteFromTableIfExists(connection, transaction, "FinalScores", "StudentId = @id", id, null);
+        DeleteFromTableIfExists(connection, transaction, "StudentAssessments", "StudentId = @id", id, null);
+        DeleteFromTableIfExists(connection, transaction, "Grades", "StudentId = @id", id, null);
+
+        if (!string.IsNullOrWhiteSpace(studentName))
+        {
+            DeleteFromTableIfExists(
+                connection,
+                transaction,
+                "DirectReportGrades",
+                "StudentLocalId = @id OR LOWER(TRIM(StudentName)) = LOWER(TRIM(@name))",
+                id,
+                studentName);
+
+            DeleteFromTableIfExists(
+                connection,
+                transaction,
+                "DirectHomeroomSummaries",
+                "StudentLocalId = @id OR LOWER(TRIM(StudentName)) = LOWER(TRIM(@name))",
+                id,
+                studentName);
+        }
+
+        using (var delCmd = connection.CreateCommand())
+        {
+            delCmd.Transaction = transaction;
+            delCmd.CommandText = "DELETE FROM Students WHERE Id = @id;";
+            delCmd.Parameters.AddWithValue("@id", id);
+            delCmd.ExecuteNonQuery();
+        }
+
+        transaction.Commit();
+    }
+
+    public int CleanupCorruptedAndDuplicateStudents()
+    {
+        var all = GetAll(search: null, includeArchived: true, academicPeriodId: null);
+        var toDeleteIds = new HashSet<int>();
+
+        foreach (var s in all)
+        {
+            string name = s.FullName?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                toDeleteIds.Add(s.Id);
+                continue;
+            }
+
+            // Deteksi baris sampah hasil impor PDF/Excel (header sekolah, kota/tanggal, total siswa, atau baris gabungan NISN+Agama+Kelas)
+            bool isGarbage =
+                name.StartsWith("Total:", StringComparison.OrdinalIgnoreCase) ||
+                name.StartsWith("SD NEGERI", StringComparison.OrdinalIgnoreCase) ||
+                name.StartsWith("SDN ", StringComparison.OrdinalIgnoreCase) ||
+                name.StartsWith("MURID ", StringComparison.OrdinalIgnoreCase) ||
+                name.StartsWith("MURID BARU", StringComparison.OrdinalIgnoreCase) ||
+                name.Contains("LAPORAN DATA", StringComparison.OrdinalIgnoreCase) ||
+                name.Contains("Kepala Sekolah", StringComparison.OrdinalIgnoreCase) ||
+                Regex.IsMatch(name, @"^[A-Z\s\-]+,\s*\d{1,2}\s+[A-Za-z]+\s+\d{4}$") ||
+                Regex.IsMatch(name, @"\b\d{8,12}\b.*\b(Kelas|Aktif|Islam|Kristen|Katolik|Hindu|Buddha)\b", RegexOptions.IgnoreCase);
+
+            if (isGarbage)
+            {
+                toDeleteIds.Add(s.Id);
+            }
+        }
+
+        // Deteksi duplikat nama/NISN pada sisa siswa yang valid (pertahankan yang datanya paling lengkap)
+        var validRemaining = all
+            .Where(s => !toDeleteIds.Contains(s.Id))
+            .OrderByDescending(s => !string.IsNullOrWhiteSpace(s.ClassroomName))
+            .ThenByDescending(s => !string.IsNullOrWhiteSpace(s.Nisn))
+            .ThenByDescending(s => !string.IsNullOrWhiteSpace(s.StudentNumber))
+            .ThenBy(s => s.Id)
+            .ToList();
+
+        var seenNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenNisns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var s in validRemaining)
+        {
+            string normName = Regex.Replace(s.FullName.Trim(), @"\s+", " ");
+            string normNisn = s.Nisn?.Trim() ?? string.Empty;
+
+            bool dupName = !seenNames.Add(normName);
+            bool dupNisn = !string.IsNullOrEmpty(normNisn) && !seenNisns.Add(normNisn);
+
+            if (dupName || dupNisn)
+            {
+                toDeleteIds.Add(s.Id);
+            }
+        }
+
+        foreach (int id in toDeleteIds)
+        {
+            DeletePermanent(id);
+        }
+
+        return toDeleteIds.Count;
+    }
+
+    private static void DeleteFromTableIfExists(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string tableName,
+        string whereClause,
+        int id,
+        string? name)
+    {
+        using var checkCmd = connection.CreateCommand();
+        checkCmd.Transaction = transaction;
+        checkCmd.CommandText = "SELECT 1 FROM sqlite_master WHERE type='table' AND name=@tbl LIMIT 1;";
+        checkCmd.Parameters.AddWithValue("@tbl", tableName);
+        if (checkCmd.ExecuteScalar() == null)
+            return;
+
+        using var delCmd = connection.CreateCommand();
+        delCmd.Transaction = transaction;
+        delCmd.CommandText = $"DELETE FROM {tableName} WHERE {whereClause};";
+        delCmd.Parameters.AddWithValue("@id", id);
+        if (name != null)
+            delCmd.Parameters.AddWithValue("@name", name);
+        delCmd.ExecuteNonQuery();
     }
 
     private static object DbValue(string? value) =>

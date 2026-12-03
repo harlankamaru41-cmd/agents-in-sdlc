@@ -9,6 +9,7 @@ namespace HK92.Desktop.Controls;
 public sealed class StudentManagementControl : UserControl
 {
     private static readonly Color Aubergine = Color.FromArgb(119, 33, 111);
+    private static readonly Color DangerRed = Color.FromArgb(192, 57, 43);
     private static readonly Color SecondaryButtonBg = Color.FromArgb(247, 246, 244);
     private static readonly Color SecondaryButtonBorder = Color.FromArgb(214, 210, 206);
     private static readonly Color TextColor = Color.FromArgb(51, 51, 51);
@@ -61,7 +62,7 @@ public sealed class StudentManagementControl : UserControl
         });
         heading.Controls.Add(new Label
         {
-            Text = "Kelola identitas siswa. Data yang diarsipkan tetap tersimpan.",
+            Text = "Kelola identitas siswa. Anda dapat mengubah, mengarsipkan, atau menghapus data siswa yang ganda/tidak sesuai.",
             Location = new Point(0, 37),
             AutoSize = true,
             ForeColor = MutedTextColor,
@@ -77,7 +78,7 @@ public sealed class StudentManagementControl : UserControl
             Padding = Padding.Empty,
             Margin = Padding.Empty
         };
-        _searchBox.Width = 240;
+        _searchBox.Width = 220;
         _searchBox.Height = 34;
         _searchBox.PlaceholderText = "Cari nama, nomor induk, atau NISN";
         _searchBox.TextChanged += (_, _) => RefreshStudents();
@@ -85,34 +86,53 @@ public sealed class StudentManagementControl : UserControl
 
         _showArchived.Text = "Tampilkan siswa arsip";
         _showArchived.AutoSize = true;
-        _showArchived.Margin = new Padding(12, 8, 12, 0);
+        _showArchived.Margin = new Padding(10, 8, 10, 0);
         _showArchived.CheckedChanged += (_, _) => RefreshStudents();
         toolbar.Controls.Add(_showArchived);
 
         var addButton = new Button
-     {
-         Text = "+ Tambah siswa",
-         AutoSize = true,
-         AutoSizeMode = AutoSizeMode.GrowAndShrink,
-         MinimumSize = new Size(150, 34),
-         Padding = new Padding(12, 0, 12, 0),
-         BackColor = Aubergine,
-         ForeColor = Color.White,
-         FlatStyle = FlatStyle.Flat,
-         Cursor = Cursors.Hand,
-         Margin = new Padding(8, 0, 0, 0)
-     };
+        {
+            Text = "+ Tambah siswa",
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(140, 34),
+            Padding = new Padding(12, 0, 12, 0),
+            BackColor = Aubergine,
+            ForeColor = Color.White,
+            FlatStyle = FlatStyle.Flat,
+            Cursor = Cursors.Hand,
+            Margin = new Padding(6, 0, 0, 0)
+        };
         addButton.FlatAppearance.BorderSize = 0;
         addButton.Click += (_, _) => OpenStudentDialog(null);
         toolbar.Controls.Add(addButton);
 
-        var importButton = CreateSecondaryButton("Impor file", 105);
+        var importButton = CreateSecondaryButton("Impor file", 96);
         importButton.Click += ImportButtonClick;
         toolbar.Controls.Add(importButton);
 
-        var exportButton = CreateSecondaryButton("Ekspor", 95);
+        var exportButton = CreateSecondaryButton("Ekspor", 86);
         exportButton.Click += ExportButtonClick;
         toolbar.Controls.Add(exportButton);
+
+        var cleanupButton = new Button
+        {
+            Text = "Bersihkan Data Kacau",
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(155, 34),
+            Padding = new Padding(10, 0, 10, 0),
+            BackColor = Color.FromArgb(253, 236, 234),
+            ForeColor = DangerRed,
+            FlatStyle = FlatStyle.Flat,
+            Cursor = Cursors.Hand,
+            Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+            Margin = new Padding(8, 0, 0, 0)
+        };
+        cleanupButton.FlatAppearance.BorderColor = Color.FromArgb(230, 176, 170);
+        cleanupButton.FlatAppearance.BorderSize = 1;
+        cleanupButton.Click += CleanupCorruptedClick;
+        toolbar.Controls.Add(cleanupButton);
 
         layout.Controls.Add(toolbar, 0, 1);
 
@@ -157,28 +177,28 @@ public sealed class StudentManagementControl : UserControl
             Name = "StudentNumber",
             HeaderText = "Nomor induk",
             DataPropertyName = nameof(Student.StudentNumber),
-            Width = 120
+            Width = 110
         });
         _grid.Columns.Add(new DataGridViewTextBoxColumn
         {
             Name = "Nisn",
             HeaderText = "NISN",
             DataPropertyName = nameof(Student.Nisn),
-            Width = 120
+            Width = 115
         });
         _grid.Columns.Add(new DataGridViewTextBoxColumn
         {
             Name = "ClassroomName",
             HeaderText = "Kelas aktif",
             DataPropertyName = nameof(Student.ClassroomName),
-            Width = 105
+            Width = 95
         });
         _grid.Columns.Add(new DataGridViewTextBoxColumn
         {
             Name = "Status",
             HeaderText = "Status",
             DataPropertyName = nameof(Student.IsActive),
-            Width = 85
+            Width = 80
         });
         _grid.Columns.Add(new DataGridViewButtonColumn
         {
@@ -186,14 +206,29 @@ public sealed class StudentManagementControl : UserControl
             HeaderText = "",
             Text = "Ubah",
             UseColumnTextForButtonValue = true,
-            Width = 66
+            Width = 62
         });
         _grid.Columns.Add(new DataGridViewButtonColumn
         {
             Name = "Archive",
             HeaderText = "",
-            Width = 100
+            Width = 92
         });
+        _grid.Columns.Add(new DataGridViewButtonColumn
+        {
+            Name = "Delete",
+            HeaderText = "",
+            Text = "Hapus",
+            UseColumnTextForButtonValue = true,
+            Width = 68,
+            DefaultCellStyle = new DataGridViewCellStyle
+            {
+                ForeColor = DangerRed,
+                SelectionForeColor = DangerRed,
+                Font = new Font("Segoe UI", 9F, FontStyle.Bold)
+            }
+        });
+
         _grid.CellFormatting += (_, e) =>
         {
             if (e.RowIndex >= 0 && _grid.Columns[e.ColumnIndex].Name == "Status"
@@ -202,7 +237,14 @@ public sealed class StudentManagementControl : UserControl
                 e.Value = student.IsActive ? "Aktif" : "Diarsipkan";
                 e.FormattingApplied = true;
             }
+            else if (e.RowIndex >= 0 && _grid.Columns[e.ColumnIndex].Name == "Archive"
+                && _grid.Rows[e.RowIndex].DataBoundItem is Student stArchive)
+            {
+                e.Value = stArchive.IsActive ? "Arsipkan" : "Aktifkan";
+                e.FormattingApplied = true;
+            }
         };
+
         _grid.CellContentClick += GridCellContentClick;
         _grid.CellDoubleClick += (_, e) =>
         {
@@ -211,17 +253,8 @@ public sealed class StudentManagementControl : UserControl
                 OpenStudentDialog(student);
             }
         };
-        _grid.CellFormatting += (_, e) =>
-        {
-            if (e.RowIndex >= 0 && _grid.Columns[e.ColumnIndex].Name == "Archive"
-                && _grid.Rows[e.RowIndex].DataBoundItem is Student student)
-            {
-                e.Value = student.IsActive ? "Arsipkan" : "Aktifkan";
-                e.FormattingApplied = true;
-            }
-        };
+
         GridStyleHelper.ApplyStandardStyle(_grid);
-     layout.Controls.Add(_grid, 0, 2);
         layout.Controls.Add(_grid, 0, 2);
         Controls.Add(layout);
     }
@@ -375,6 +408,43 @@ public sealed class StudentManagementControl : UserControl
         }
     }
 
+    private void CleanupCorruptedClick(object? sender, EventArgs e)
+    {
+        var confirm = MessageBox.Show(
+            FindForm(),
+            "Fitur ini akan menghapus otomatis:\n" +
+            "• Baris bukan siswa (seperti 'Total: 32 Siswa...', nama sekolah, kota/tanggal)\n" +
+            "• Baris hasil impor yang kacau ('Nama + NISN + Agama + Kelas Aktif')\n" +
+            "• Nama siswa ganda (mempertahankan data yang paling lengkap)\n\n" +
+            "Lanjutkan pembersihan data siswa sekarang?",
+            "Konfirmasi Bersihkan Data Siswa",
+            MessageBoxButtons.YesNo,
+            MessageBoxIcon.Question);
+
+        if (confirm != DialogResult.Yes)
+            return;
+
+        try
+        {
+            int removed = _repository.CleanupCorruptedAndDuplicateStudents();
+            RefreshStudents();
+            _onChanged();
+
+            MessageBox.Show(
+                FindForm(),
+                removed > 0
+                    ? $"Berhasil membersihkan {removed} baris data kacau / ganda!"
+                    : "Tidak ditemukan data kacau atau duplikat lagi.",
+                "Pembersihan Selesai",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+        }
+        catch (SqliteException ex)
+        {
+            ShowDatabaseError(ex);
+        }
+    }
+
     private void GridCellContentClick(object? sender, DataGridViewCellEventArgs e)
     {
         if (e.RowIndex < 0 || _grid.Rows[e.RowIndex].DataBoundItem is not Student student)
@@ -389,6 +459,9 @@ public sealed class StudentManagementControl : UserControl
                 break;
             case "Archive":
                 SetStudentActive(student, !student.IsActive);
+                break;
+            case "Delete":
+                DeleteStudentPermanent(student);
                 break;
         }
     }
@@ -452,6 +525,30 @@ public sealed class StudentManagementControl : UserControl
         try
         {
             _repository.SetActive(student.Id, isActive);
+            RefreshStudents();
+            _onChanged();
+        }
+        catch (SqliteException exception)
+        {
+            ShowDatabaseError(exception);
+        }
+    }
+
+    private void DeleteStudentPermanent(Student student)
+    {
+        var answer = MessageBox.Show(
+            FindForm(),
+            $"Hapus permanen data siswa '{student.FullName}'?\n\nData ini akan dihapus dari daftar siswa dan penempatan kelas.",
+            "Konfirmasi Hapus Siswa",
+            MessageBoxButtons.YesNo,
+            MessageBoxIcon.Warning);
+
+        if (answer != DialogResult.Yes)
+            return;
+
+        try
+        {
+            _repository.DeletePermanent(student.Id);
             RefreshStudents();
             _onChanged();
         }

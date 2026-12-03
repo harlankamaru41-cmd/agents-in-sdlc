@@ -1,13 +1,129 @@
 using HK92.Desktop.Models;
 using Microsoft.Data.Sqlite;
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace HK92.Desktop.Data;
 
 public sealed class GradeRepository(Database database, AcademicRepository academic)
 {
+    public int EnsureClassroomEnrollments(int periodId, int classroomId)
+    {
+        using var connection = database.OpenConnection();
+
+        string? targetClassName = null;
+        using (var clsCmd = connection.CreateCommand())
+        {
+            clsCmd.CommandText = "SELECT Name FROM Classrooms WHERE Id = @cid LIMIT 1;";
+            clsCmd.Parameters.AddWithValue("@cid", classroomId);
+            object? raw = clsCmd.ExecuteScalar();
+            if (raw != null && raw != DBNull.Value)
+                targetClassName = Convert.ToString(raw)?.Trim();
+        }
+
+        if (string.IsNullOrWhiteSpace(targetClassName))
+            return 0;
+
+        string digits = Regex.Replace(targetClassName, @"[^0-9]", "");
+
+        // Kumpulkan semua ID kelas yang setara (misal "1", "01", "kelas 1", "kls 1")
+        var matchingClassIds = new List<int> { classroomId };
+        using (var matchCmd = connection.CreateCommand())
+        {
+            matchCmd.CommandText = """
+                SELECT Id, Name FROM Classrooms;
+                """;
+            using var r = matchCmd.ExecuteReader();
+            while (r.Read())
+            {
+                int id = r.GetInt32(0);
+                string cName = r.IsDBNull(1) ? "" : r.GetString(1).Trim();
+                string cDigits = Regex.Replace(cName, @"[^0-9]", "");
+
+                bool isMatch =
+                    string.Equals(cName, targetClassName, StringComparison.OrdinalIgnoreCase) ||
+                    (!string.IsNullOrEmpty(digits) && string.Equals(cDigits, digits, StringComparison.OrdinalIgnoreCase));
+
+                if (isMatch && !matchingClassIds.Contains(id))
+                    matchingClassIds.Add(id);
+            }
+        }
+
+        string inClause = string.Join(",", matchingClassIds);
+        int affected = 0;
+
+        // 1. Jika siswa sudah ada di Enrollments dengan ClassroomId alternatif ("kelas 1") pada periode aktif, samakan ke classroomId terpilih ("1")
+        if (matchingClassIds.Count > 1)
+        {
+            using var updateExistingPeriodCmd = connection.CreateCommand();
+            updateExistingPeriodCmd.CommandText = $"""
+                UPDATE Enrollments
+                SET ClassroomId = @targetClassroomId
+                WHERE AcademicPeriodId = @periodId
+                  AND ClassroomId IN ({inClause})
+                  AND ClassroomId <> @targetClassroomId;
+                """;
+            updateExistingPeriodCmd.Parameters.AddWithValue("@targetClassroomId", classroomId);
+            updateExistingPeriodCmd.Parameters.AddWithValue("@periodId", periodId);
+            affected += updateExistingPeriodCmd.ExecuteNonQuery();
+        }
+
+        // 2. Tarik siswa yang tercatat di kelas tersebut pada periode akademik mana pun ke periode aktif
+        using (var syncFromAnyPeriodCmd = connection.CreateCommand())
+        {
+            syncFromAnyPeriodCmd.CommandText = $"""
+                INSERT INTO Enrollments (StudentId, ClassroomId, AcademicPeriodId)
+                SELECT DISTINCT e.StudentId, @targetClassroomId, @periodId
+                FROM Enrollments e
+                JOIN Students s ON s.Id = e.StudentId AND s.IsActive = 1
+                WHERE e.ClassroomId IN ({inClause})
+                  AND NOT EXISTS (
+                      SELECT 1 FROM Enrollments cur
+                      WHERE cur.StudentId = e.StudentId
+                        AND cur.AcademicPeriodId = @periodId
+                  );
+                """;
+            syncFromAnyPeriodCmd.Parameters.AddWithValue("@targetClassroomId", classroomId);
+            syncFromAnyPeriodCmd.Parameters.AddWithValue("@periodId", periodId);
+            affected += syncFromAnyPeriodCmd.ExecuteNonQuery();
+        }
+
+        // 3. Jika seluruh siswa aktif belum punya Enrollment sama sekali di periode aktif,
+        //    cek jika ada nilai rapor langsung (DirectReportGrades) untuk kelas ini dan tautkan otomatis
+        if (TableExists(connection, "DirectReportGrades"))
+        {
+            using var syncFromReportCmd = connection.CreateCommand();
+            syncFromReportCmd.CommandText = """
+                INSERT INTO Enrollments (StudentId, ClassroomId, AcademicPeriodId)
+                SELECT DISTINCT s.Id, @targetClassroomId, @periodId
+                FROM Students s
+                JOIN DirectReportGrades d
+                  ON (d.StudentLocalId = s.Id OR LOWER(TRIM(d.StudentName)) = LOWER(TRIM(s.FullName)))
+                WHERE s.IsActive = 1
+                  AND (
+                      LOWER(TRIM(d.ClassroomName)) = LOWER(TRIM(@clsName))
+                      OR (@digits <> '' AND LOWER(TRIM(d.ClassroomName)) = LOWER('kelas ' || @digits))
+                  )
+                  AND NOT EXISTS (
+                      SELECT 1 FROM Enrollments cur
+                      WHERE cur.StudentId = s.Id
+                        AND cur.AcademicPeriodId = @periodId
+                  );
+                """;
+            syncFromReportCmd.Parameters.AddWithValue("@targetClassroomId", classroomId);
+            syncFromReportCmd.Parameters.AddWithValue("@periodId", periodId);
+            syncFromReportCmd.Parameters.AddWithValue("@clsName", targetClassName);
+            syncFromReportCmd.Parameters.AddWithValue("@digits", digits);
+            affected += syncFromReportCmd.ExecuteNonQuery();
+        }
+
+        return affected;
+    }
+
     public IReadOnlyList<GradeRow> GetRows(int periodId, int classroomId, int subjectId)
     {
+        EnsureClassroomEnrollments(periodId, classroomId);
+
         var settings = academic.GetGradingSettings(periodId);
         using var connection = database.OpenConnection();
         using var command = connection.CreateCommand();
@@ -86,10 +202,7 @@ public sealed class GradeRepository(Database database, AcademicRepository academ
         {
             for (var date = firstDate; date <= lastDate; date = date.AddDays(1))
             {
-                if (!IsLearningWeekday(date))
-                {
-                    continue;
-                }
+                int defaultTeaching = IsDefaultSchoolDay(date) ? 1 : 0;
 
                 using var insert = connection.CreateCommand();
                 insert.Transaction = transaction;
@@ -97,10 +210,11 @@ public sealed class GradeRepository(Database database, AcademicRepository academ
                     """
                     INSERT INTO LessonMeetings
                         (AcademicPeriodId, ClassroomId, SubjectId, MeetingDate, IsTeachingDay)
-                    VALUES (@periodId, @classroomId, @subjectId, @meetingDate, 1)
+                    VALUES (@periodId, @classroomId, @subjectId, @meetingDate, @isTeaching)
                     ON CONFLICT(AcademicPeriodId, ClassroomId, SubjectId, MeetingDate) DO NOTHING;
                     """;
                 AddMeetingParameters(insert, periodId, classroomId, subjectId, date);
+                insert.Parameters.AddWithValue("@isTeaching", defaultTeaching);
                 insert.ExecuteNonQuery();
             }
 
@@ -141,12 +255,6 @@ public sealed class GradeRepository(Database database, AcademicRepository academ
         IReadOnlySet<DateOnly> selectedDates)
     {
         var meetings = GetLessonMeetings(periodId, classroomId, subjectId, year, month);
-        var availableDates = meetings.Select(meeting => meeting.MeetingDate).ToHashSet();
-        if (selectedDates.Any(date => !availableDates.Contains(date)))
-        {
-            throw new ArgumentException("Tanggal pertemuan harus hari Senin sampai Kamis dalam bulan yang dipilih.");
-        }
-
         using var connection = database.OpenConnection();
         using var transaction = connection.BeginTransaction();
         foreach (var meeting in meetings)
@@ -169,7 +277,8 @@ public sealed class GradeRepository(Database database, AcademicRepository academ
         int subjectId,
         IReadOnlyList<LessonMeeting> meetings)
     {
-        var activeMeetings = meetings.Where(meeting => meeting.IsTeachingDay).ToList();
+        EnsureClassroomEnrollments(periodId, classroomId);
+
         using var connection = database.OpenConnection();
         var students = new List<(int Id, string Name, string? Nisn)>();
         using (var command = connection.CreateCommand())
@@ -228,7 +337,7 @@ public sealed class GradeRepository(Database database, AcademicRepository academ
 
         return students.Select(student =>
         {
-            var meetingScores = activeMeetings.ToDictionary(
+            var meetingScores = meetings.ToDictionary(
                 meeting => meeting.MeetingDate,
                 meeting => monthlyScores.TryGetValue((student.Id, meeting.MeetingDate), out var score)
                     ? (decimal?)score
@@ -281,10 +390,6 @@ public sealed class GradeRepository(Database database, AcademicRepository academ
         int subjectId,
         IReadOnlyDictionary<DateOnly, IReadOnlyList<(int StudentId, decimal? Score)>> scoresByDate)
     {
-        if (scoresByDate.Keys.Any(date => !IsLearningWeekday(date)))
-        {
-            throw new ArgumentException("Penilaian harian hanya dijadwalkan pada hari Senin sampai Kamis.");
-        }
         if (scoresByDate.Values.SelectMany(scores => scores).Any(item => item.Score is < 0 or > 100))
         {
             throw new ArgumentOutOfRangeException(nameof(scoresByDate), "Nilai harus berada pada rentang 0–100.");
@@ -294,45 +399,45 @@ public sealed class GradeRepository(Database database, AcademicRepository academ
         using var transaction = connection.BeginTransaction();
         foreach (var dateEntry in scoresByDate)
         {
+            bool hasAnyScore = dateEntry.Value.Any(v => v.Score.HasValue);
+
+            using (var ensureMeetingCmd = connection.CreateCommand())
+            {
+                ensureMeetingCmd.Transaction = transaction;
+                ensureMeetingCmd.CommandText = hasAnyScore
+                    ? """
+                      INSERT INTO LessonMeetings
+                          (AcademicPeriodId, ClassroomId, SubjectId, MeetingDate, IsTeachingDay)
+                      VALUES (@periodId, @classroomId, @subjectId, @meetingDate, 1)
+                      ON CONFLICT(AcademicPeriodId, ClassroomId, SubjectId, MeetingDate)
+                      DO UPDATE SET IsTeachingDay = 1;
+                      """
+                    : """
+                      INSERT INTO LessonMeetings
+                          (AcademicPeriodId, ClassroomId, SubjectId, MeetingDate, IsTeachingDay)
+                      VALUES (@periodId, @classroomId, @subjectId, @meetingDate, 1)
+                      ON CONFLICT(AcademicPeriodId, ClassroomId, SubjectId, MeetingDate) DO NOTHING;
+                      """;
+                AddMeetingParameters(ensureMeetingCmd, periodId, classroomId, subjectId, dateEntry.Key);
+                ensureMeetingCmd.ExecuteNonQuery();
+            }
+
             int meetingId;
             using (var meetingCommand = connection.CreateCommand())
             {
                 meetingCommand.Transaction = transaction;
                 meetingCommand.CommandText =
                     """
-                    SELECT Id, IsTeachingDay FROM LessonMeetings
+                    SELECT Id FROM LessonMeetings
                     WHERE AcademicPeriodId = @periodId AND ClassroomId = @classroomId
                       AND SubjectId = @subjectId AND MeetingDate = @meetingDate;
                     """;
                 AddMeetingParameters(meetingCommand, periodId, classroomId, subjectId, dateEntry.Key);
-                using var reader = meetingCommand.ExecuteReader();
-                if (!reader.Read() || reader.GetInt32(1) != 1)
-                {
-                    throw new InvalidOperationException("Tanggal ini tidak tercatat sebagai hari belajar aktif.");
-                }
-                meetingId = reader.GetInt32(0);
+                meetingId = Convert.ToInt32(meetingCommand.ExecuteScalar());
             }
 
             foreach (var item in dateEntry.Value)
             {
-                using var enrollmentCommand = connection.CreateCommand();
-                enrollmentCommand.Transaction = transaction;
-                enrollmentCommand.CommandText =
-                    """
-                    SELECT EXISTS (
-                        SELECT 1 FROM Enrollments e JOIN Students s ON s.Id = e.StudentId AND s.IsActive = 1
-                        WHERE e.StudentId = @studentId AND e.ClassroomId = @classroomId
-                          AND e.AcademicPeriodId = @periodId
-                    );
-                    """;
-                enrollmentCommand.Parameters.AddWithValue("@studentId", item.StudentId);
-                enrollmentCommand.Parameters.AddWithValue("@classroomId", classroomId);
-                enrollmentCommand.Parameters.AddWithValue("@periodId", periodId);
-                if (Convert.ToInt32(enrollmentCommand.ExecuteScalar()) != 1)
-                {
-                    throw new InvalidOperationException($"Siswa ID {item.StudentId} tidak terdaftar pada kelas dan periode ini.");
-                }
-
                 using var scoreCommand = connection.CreateCommand();
                 scoreCommand.Transaction = transaction;
                 if (item.Score is null)
@@ -450,8 +555,16 @@ public sealed class GradeRepository(Database database, AcademicRepository academ
     private static decimal? ReadScore(SqliteDataReader reader, int ordinal) =>
         reader.IsDBNull(ordinal) ? null : Convert.ToDecimal(reader.GetDouble(ordinal));
 
-    private static bool IsLearningWeekday(DateOnly date) =>
-        date.DayOfWeek is DayOfWeek.Monday or DayOfWeek.Tuesday or DayOfWeek.Wednesday or DayOfWeek.Thursday;
+    private static bool IsDefaultSchoolDay(DateOnly date) =>
+        date.DayOfWeek != DayOfWeek.Sunday;
+
+    private static bool TableExists(SqliteConnection conn, string tableName)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT 1 FROM sqlite_master WHERE type='table' AND name=@name LIMIT 1;";
+        cmd.Parameters.AddWithValue("@name", tableName);
+        return cmd.ExecuteScalar() != null;
+    }
 
     private static void AddMeetingParameters(
         SqliteCommand command,
