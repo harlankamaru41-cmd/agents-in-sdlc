@@ -1,121 +1,113 @@
 ---
-title: "Lição 5 - Usar skills de agente"
+title: "Lição 5 - Personalize e use uma skill de verificações de qualidade"
+description: "Explore a skill quality-checks existente, personalize o formato do relatório e use-a para validar a filtragem."
 authors:
   - geektrainer
-lastUpdated: 2026-06-30
+lastUpdated: 2026-09-29
 ---
 
-No desenvolvimento de aplicativos, é comum lidar com tarefas repetíveis, como gerar builds, executar testes ou criar pull requests. **Agent Skills** permitem orientar o Copilot — e outros agentes de IA — sobre como executar essas tarefas. Uma skill é uma pasta de instruções, scripts e recursos que o agente pode carregar sob demanda. O [Agent Skills][agent-skills-repo] é um padrão aberto usado por uma variedade de agentes, portanto a mesma skill pode funcionar no Copilot Chat em modo agente, no agente de nuvem do Copilot, no Copilot CLI e no aplicativo GitHub Copilot.
+Escrever código envolve mais do que apenas programar. Já validamos manualmente o funcionamento do código e usamos arquivos de instruções para garantir que ele siga nossos padrões. Mas e os testes? E o lint? E as outras partes da integração contínua (CI)?
 
-As skills ficam na pasta `.github/skills` de um projeto, ou globalmente em `~/.copilot/skills`. Cada skill é uma pasta que contém um arquivo `SKILL.md` com frontmatter YAML, incluindo `name` e `description`, seguido das instruções em markdown:
+Para esse tipo de tarefa, **agent skills** são a melhor opção! As skills ajudam o Copilot a entender como executar corretamente operações como essas.
 
-```yaml
----
-name: make-contribution
-description: All changes to code must follow the guidance documented in the repository. Before any issue is filed, branch is made, commits generated, or pull request (or PR) created, a search must be done to ensure the right steps are followed. Whenever asked to create an issue, commit messages, to push code, or create a PR, use this skill so everything is done correctly.
----
-```
+Nesta lição, você vai:
 
-As skills também podem incluir subpastas com scripts, assets e material de referência. A estrutura completa é abordada na [especificação de Agent Skills][agent-skills-spec].
-
-> [!TIP]
-> As skills são carregadas dinamicamente. O agente decide qual skill se aplica com base no campo `description` — uma descrição clara e específica para o cenário é o que diferencia uma skill usada de uma skill ignorada.
-
-[agent-skills-repo]: https://github.com/agentskills/agentskills
-[agent-skills-spec]: https://agentskills.io/specification
-
-Vamos explorar como uma skill pode garantir que pull requests sigam as especificações definidas pela equipe.
+- explorar a skill `quality-checks` existente.
+- personalizar o formato dos resultados.
+- recarregar e executar a skill.
 
 ## Cenário
 
-A equipe tem um conjunto de requisitos para pull requests (PR):
+A Tailspin Toys usa a skill `quality-checks` para testes unitários, lint e verificações de tipos. A equipe quer melhorar o relatório para facilitar a leitura dos resultados.
 
-- mensagens de commit claras, com arquivos agrupados de forma lógica.
-- todos os testes devem passar antes da criação de um PR.
-- cada PR deve conter as seções a seguir:
-    - uma descrição do motivo das alterações.
-    - uma visão geral dos arquivos alterados.
-    - trechos de blocos de código importantes.
-    - detalhes das alterações agrupados de forma coerente.
+## Instruções, scripts e recursos
 
-Como a equipe está usando o Copilot para gerar código e PRs, ela quer garantir que as ferramentas de IA sigam esses requisitos.
+As agent skills agrupam instruções reutilizáveis para tarefas, scripts executáveis e recursos de apoio que um agente carrega sob demanda. No essencial, são uma pasta com o nome da skill e um arquivo Markdown chamado `SKILL.md`. O Markdown contém frontmatter com um nome e uma descrição que definem a skill, uma visão geral do que ela faz e orientações sobre quando deve ser chamada. A pasta também pode conter subpastas com scripts e outros recursos que a skill utiliza.
 
-Nesta lição, você irá:
+> [!NOTE]
+> Pastas e arquivos adicionais não são obrigatórios para uma skill. A skill `quality-checks` da Tailspin Toys contém apenas `SKILL.md`, pois usa os comandos já existentes no projeto.
 
-- explorar uma skill existente para criar pull requests.
-- aprender como as skills são usadas pelo agente de IA.
-- criar um PR que siga as diretrizes com a ajuda da skill.
+As skills podem ficar na pasta `.github/skills` do projeto para serem compartilhadas e reutilizadas pela equipe ou na pasta de skills do usuário em `~/.copilot/skills`.
 
-## Executar skills
+## Explore a skill
 
-As skills são carregadas dinamicamente quando o agente determina que elas são necessárias. A decisão sobre quais skills usar é guiada pela descrição no arquivo `SKILL.md`. Por isso, é importante ter descrições claras que definam o caso de uso da skill.
+Vamos explorar a skill criada pela equipe da Tailspin Toys para executar testes unitários, lint e verificações de tipos, chamada `quality-checks`.
 
-## Explorar a skill de PR
+1. Volte ao Codespace. No editor do Codespaces, abra `.github/skills/quality-checks/SKILL.md`.
+2. Leia `name` e `description` no início do arquivo. A descrição ajuda o Copilot a entender quando chamar a skill.
+3. Leia as instruções e observe como elas orientam o Copilot no processo de testes e lint.
+4. Observe que a skill ainda não contém uma seção **Results output formatting**.
 
-Como a Tailspin Toys tem um conjunto de requisitos para criar PRs, ela criou uma skill para ajudar ferramentas de IA a gerar PRs que sigam essas diretrizes. Vamos explorar a skill para entender o que ela fará.
+## Execute a skill antes de fazer uma alteração
 
-1. Abra `.github/skills/make-contribution/SKILL.md`.
-2. Observe o nome e a descrição. Perceba como a descrição destaca o cenário em que a skill deve ser usada, isto é, sempre que houver uma solicitação para criar um pull request ou fazer commit de código.
-3. Leia a skill inteira. Observe como as regras definem a criação de branches, a geração de commits e o conteúdo do pull request.
+As skills podem ser chamadas diretamente no Copilot CLI ou usando linguagem natural. Vamos pedir ao Copilot que execute as três verificações da skill.
 
-## Usar a skill
+1. Volte à conversa de filtragem no modo Interactive.
+2. Use o seguinte prompt:
 
-Como destacado anteriormente, as skills são invocadas automaticamente pelo Copilot CLI. Portanto, basta pedir que o Copilot crie um PR.
+   ```plaintext
+   Run the quality-checks skill for unit tests, lint, and type checks.
+   ```
 
-> [!TIP]
-> **Inicie uma sessão do Copilot CLI**
->
-> Antes de iniciar os exercícios abaixo, volte ao codespace e abra um terminal (<kbd>Ctrl</kbd>+<kbd>`</kbd>, se ainda não houver um aberto). Em seguida, inicie o Copilot CLI com `--yolo` e `--enable-all-github-mcp-tools`:
->
-> ```bash
-> copilot --yolo --enable-all-github-mcp-tools
-> ```
->
-> Para retomar a sessão mais recente deste projeto em vez de iniciar uma nova, execute `copilot --yolo --enable-all-github-mcp-tools --continue`. Se o Copilot CLI já estiver em execução por causa de uma lição anterior, envie `/clear` para começar uma conversa limpa.
->
-> `--enable-all-github-mcp-tools` habilita as ferramentas GitHub MCP de leitura e escrita para a sessão atual, para que o Copilot possa ler seu backlog e abrir pull requests durante o fluxo do workshop.
+3. Observe o relatório final.
 
-> [!CAUTION]
-> `--yolo` habilita permissões automáticas completas (`--allow-all-tools`, `--allow-all-paths` e `--allow-all-urls`). Use-o apenas em um ambiente isolado, como um Codespace ou uma VM, e nunca o defina como alias padrão no seu desenvolvimento diário. Consulte [Allowing and denying tool use][allow-all-warning] para saber mais.
+## Personalize o relatório
 
-[allow-all-warning]: https://docs.github.com/copilot/how-tos/copilot-cli/use-copilot-cli/allowing-tools
+Agora queremos um relatório melhor, que mostre o que foi executado, se houve êxito e o que as ferramentas informaram. Vamos atualizar a skill para gerar esse relatório.
 
-1. Peça que o Copilot crie um PR usando o prompt a seguir:
+1. Volte a `.github/skills/quality-checks/SKILL.md`.
+2. Adicione a seguinte seção ao final do arquivo:
 
-    ```
-    Can you please create a pull request for me!
-    ```
+   ```markdown
+   ## Results output formatting
 
-2. O Copilot reconhecerá a solicitação. Após alguns instantes, você verá o Copilot indicar que está usando a skill **make-contribution**.
+   Upon completion, report each command that ran and whether it passed, failed, or was blocked. Include test counts, durations, errors, warnings, and other metrics only when the tool reports them. Identify the next action for any failure or blocker, and never describe a skipped or incomplete check as passed.
+   ```
 
-3. O Copilot seguirá as instruções da skill. Ele começará executando os testes, depois criará uma branch, fará commits e, por fim, abrirá o PR.
-4. Quando o PR for criado, volte ao repositório e abra-o. Observe como as seções seguem as diretrizes definidas na skill e atendem aos requisitos da equipe.
-5. Antes de passar para a próxima lição, redefina seu workspace local para uma branch nova criada a partir de `main`, para manter o trabalho de acessibilidade separado deste PR de filtragem:
+3. O arquivo será salvo automaticamente.
 
-    ```bash
-    git checkout main
-    git pull
-    git checkout -b accessibility-cli
-    ```
+## Execute a skill atualizada
 
-## Resumo e próximos passos
+Com a alteração pronta, vamos ver a skill em ação! O Copilot CLI consegue recarregar skills editadas sem reiniciar a conversa.
 
-Com a ajuda de uma skill de agente, você criou um novo PR que segue requisitos documentados. Você:
+1. Digite:
 
-- explorou uma skill existente para criar pull requests.
-- aprendeu como as skills são usadas pelo agente de IA.
-- criou um PR que segue as diretrizes com a ajuda da skill.
+   ```plaintext
+   /skills reload
+   ```
 
-As skills são perfeitas para tarefas, mas, para operações mais robustas, vale aproveitar [agentes personalizados][next-lesson], que serão o próximo tópico.
+2. Use exatamente o mesmo prompt de antes:
 
-## Recursos
+   ```plaintext
+   Run the quality-checks skill for unit tests, lint, and type checks.
+   ```
 
-- [Sobre Agent Skills][about-agent-skills]
-- [Especificação de Agent Skills][agent-skills-spec]
-- [Repositório Agent Skills][agent-skills-repo]
-- [Agent Skills no awesome-copilot][awesome-copilot-skills]
+3. Observe o relatório final e compare-o com o primeiro.
 
-[previous-lesson]: ../4-mcp/
-[next-lesson]: ../6-custom-agents/
-[about-agent-skills]: https://docs.github.com/copilot/concepts/agents/about-agent-skills
-[awesome-copilot-skills]: https://github.com/github/awesome-copilot/tree/main/skills
+## Resumo e próximas etapas
+
+Você personalizou e usou uma skill de agente existente. Nesta lição, você:
+
+- explorou a skill `quality-checks` para testes unitários, lint e verificações de tipos.
+- personalizou o formato dos resultados.
+- recarregou e executou a skill.
+
+Essa alteração acompanhará a filtragem na PR da funcionalidade. Em seguida, você permitirá que o Copilot interaja diretamente com o site [por meio do servidor Playwright MCP][next-lesson].
+
+## Mais exemplos de skills
+
+Estes exemplos da comunidade são referências, não tarefas adicionais:
+
+- [Especificação de Agent Skills][skill-spec]
+- [Fluxo de contribuição: `make-repo-contribution`][contribution-example]
+- [Documentos de requisitos: `prd`][prd-example]
+- [Diagramas e um script de exportação incluído: `drawio`][drawio-example]
+- [Testes em navegadores: `webapp-testing`][browser-example]
+
+[previous-lesson]: ../4-custom-instructions/
+[next-lesson]: ../6-mcp-playwright/
+[skill-spec]: https://agentskills.io/specification
+[contribution-example]: https://github.com/github/awesome-copilot/tree/main/skills/make-repo-contribution
+[prd-example]: https://github.com/github/awesome-copilot/tree/main/skills/prd
+[drawio-example]: https://github.com/github/awesome-copilot/tree/main/skills/drawio
+[browser-example]: https://github.com/github/awesome-copilot/tree/main/skills/webapp-testing

@@ -21,21 +21,21 @@ next: false
 在[练习 4][exercise-4] 和[练习 5][exercise-5] 中，使用无障碍自定义代理实现的高对比度和浅色模式切换功能，已作为提交保存在 codespace 中。接下来，将它们推送到分支并创建拉取请求，供其他团队成员审阅。
 
 1. 返回 codespace。
-2. 在 VS Code 中打开 **Source Control** 视图。
+2. 在 VS Code 中打开 **源代码管理（Source Control）** 视图。
 3. 确认无障碍更改已提交。如果练习 5 中还有未提交的更改，现在将其暂存并提交，使用描述性提交消息，例如 `Add high-contrast and light-mode toggles`。
-4. 选择 **Publish Branch** 发布分支（或使用 **...** 菜单 → **Push**）。
-5. VS Code 会提示在 github.com 上打开新分支。接受提示，或手动前往存储库，在分支横幅上选择 **Compare & pull request**。
+4. 选择 **发布分支（Publish Branch）** 发布分支（或使用 **...** 菜单 → **推送（Push）**）。
+5. VS Code 会提示在 github.com 上打开新分支。接受提示，或手动前往存储库，在分支横幅上选择 **比较并创建拉取请求（Compare & pull request）**。
 6. 设置清晰的标题（例如 `Add high-contrast and light-mode toggles`），并用简短说明概括完成的工作及其原因。
-7. 选择 **Create pull request**。
-8. 拉取请求创建后，选择 **Files changed** 选项卡，完整审阅工作。重点关注：
+7. 选择 **创建拉取请求（Create pull request）**。
+8. 拉取请求创建后，选择 **已更改的文件（Files changed）** 选项卡，完整审阅工作。重点关注：
    - 用于切换模式的 UI 组件。
    - 使用本地存储持久保存用户偏好的方式。
    - 高对比度和浅色模式的 CSS 或样式更改。
    - 无障碍属性（ARIA 标签、键盘导航等）。
    - 管理模式切换的 JavaScript/TypeScript 代码。
 
-9. 返回 **Conversation** 选项卡。
-10. 如果工作流正在等待批准，选择 **Approve and run workflows**。
+9. 返回 **对话（Conversation）** 选项卡。
+10. 如果工作流正在等待批准，选择 **批准并运行工作流（Approve and run workflows）**。
 
     ![批准并运行工作流](../../../_images/shared-approve-workflows.png)
 11. 等待工作流完成。如果一切正常，所有工作流都应通过。

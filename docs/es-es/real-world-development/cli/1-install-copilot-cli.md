@@ -1,62 +1,54 @@
 ---
-title: "Ejercicio 1 - Instalar GitHub Copilot CLI"
+title: "Lección 1 - Instala GitHub Copilot CLI"
+description: "Instala y autentica Copilot CLI en tu Codespace, familiarízate con la herramienta y localiza la incidencia de filtrado creada de antemano."
 authors:
   - geektrainer
-lastUpdated: 2026-06-30
+lastUpdated: 2026-09-18
 ---
 
-[GitHub Copilot CLI][about-copilot-cli] es un potente asistente de programación con agentes que se ejecuta en tu terminal y te permite explorar bases de código, generar código, ejecutar comandos e interactuar con herramientas externas, todo desde la línea de comandos. Te permite delegar tareas, solicitar cambios y mantener la concentración. Como imaginarás, el primer paso es instalar la herramienta. Por suerte, puedes hacerlo con herramientas que ya conoces.
+[GitHub Copilot CLI][about-copilot-cli] es un potente asistente de programación con agentes que se ejecuta en el terminal y te permite explorar el código base, generar código, ejecutar comandos e interactuar con herramientas externas, todo desde la línea de comandos. Puedes delegar tareas, solicitar cambios y mantener la concentración. El primer paso, como cabe esperar, es instalar la herramienta. Por suerte, puedes hacerlo con herramientas que ya conoces.
 
-En este ejercicio aprenderás a:
+En esta lección:
 
-- instalar GitHub Copilot CLI con npm.
-- autenticarte con tu cuenta de GitHub.
-- verificar la instalación.
+- instalarás GitHub Copilot CLI con npm;
+- te autenticarás con tu cuenta de GitHub;
+- confiarás en el repositorio del taller y probarás una conversación rápida;
+- localizarás la incidencia de filtrado mediante el servidor MCP integrado de GitHub.
 
 ## Escenario
 
-Tu equipo está empezando a usar agentes de IA para gestionar un backlog cada vez mayor. Copilot CLI lleva esa capacidad a la terminal, donde muchos desarrolladores ya trabajan habitualmente. Este ejercicio te ayudará a instalarlo, autenticarte y dejarlo listo para usarlo durante el resto del taller.
+Tu equipo está empezando a usar agentes de IA para abordar una lista de trabajo pendiente cada vez mayor. Copilot CLI lleva esa capacidad al terminal, donde muchos desarrolladores ya trabajan habitualmente. En esta lección instalarás y autenticarás la herramienta, y la dejarás lista para usar durante el resto del taller.
 
-## Abrir un terminal en tu codespace
+## Instala Copilot CLI
 
-Antes de instalar Copilot CLI, tienes que abrir una ventana de terminal en tu codespace.
+Puedes instalar Copilot CLI con [npm][install-cli], WinGet o Homebrew. Como GitHub Codespaces incluye Node.js, usarás npm.
 
-1. Vuelve a tu codespace si todavía no estás allí.
-2. Abre una ventana de terminal pulsando <kbd>Ctrl</kbd>+<kbd>\`</kbd>.
-3. Deberías ver un panel de terminal en la parte inferior de la ventana de VS Code.
-
-## Instalar Copilot CLI
-
-Puedes instalar Copilot CLI mediante [npm][install-npm], [WinGet][install-winget] y [Homebrew][install-homebrew]. Como GitHub Codespaces incluye Node.js preinstalado, usarás npm para instalar Copilot CLI.
-
-1. En el terminal, comprueba que Node.js está instalado y que cumple el requisito de versión:
+1. Vuelve a tu Codespace y abre un terminal.
+2. Comprueba que Node.js está instalado y cumple el requisito de versión:
 
    ```bash
    node --version
    ```
 
-   Deberías ver la versión 22 o posterior (por ejemplo, `v22.x.x`).
+   Deberías ver la versión 24 o posterior.
 
-2. Instala Copilot CLI globalmente en el codespace con npm:
+3. Instala Copilot CLI globalmente:
 
    ```bash
    npm install -g @github/copilot
    ```
 
-3. Verifica la instalación consultando la versión:
+4. Comprueba la instalación:
 
    ```bash
    copilot --version
    ```
 
-   Deberías ver el número de versión mostrado (por ejemplo, `v1.0.XX`).
+   Debería aparecer el número de versión.
 
-> [!TIP]
-> Si encuentras errores de permisos, puede que necesites usar `sudo npm install -g @github/copilot` en algunos sistemas. Sin embargo, en GitHub Codespaces no debería ser necesario.
+## Autentícate con GitHub
 
-## Autenticarse con GitHub
-
-La primera vez que lo inicies, Copilot CLI te pedirá que te autentiques con tu cuenta de GitHub.
+La primera vez que se inicia, Copilot CLI te pide que te autentiques con tu cuenta de GitHub.
 
 1. Inicia Copilot CLI:
 
@@ -64,66 +56,85 @@ La primera vez que lo inicies, Copilot CLI te pedirá que te autentiques con tu 
    copilot
    ```
 
-2. Si no has iniciado sesión todavía, verás un mensaje para autenticarte. Copilot CLI mostrará un código de dispositivo y te pedirá que visites una URL.
-3. Sigue las instrucciones en pantalla:
-   - Abre en el navegador la URL proporcionada
-   - Introduce el código de dispositivo cuando se te solicite
-   - Autoriza a Copilot CLI para acceder a tu cuenta de GitHub
-4. Una vez autenticado, verás el prompt de Copilot CLI listo para aceptar tus preguntas y comandos.
+2. Si se te solicita, sigue las instrucciones de autenticación con código de dispositivo y autoriza Copilot CLI.
+3. Copilot CLI muestra este mensaje:
+
+   ```plaintext
+   Copilot can read files in this folder and, with your permission, edit them or run code and shell commands. It will remember your permissions for the rest of this session.
+
+   Do you trust the files in this folder?
+   ```
+
+4. Confirma que la ruta corresponde al repositorio Tailspin Toys y responde que sí seleccionando **Sí, y recordar esta carpeta en futuras sesiones**.
 
 > [!NOTE]
-> En un codespace, es posible que ya estés autenticado a través de tu sesión de GitHub. Si Copilot CLI se inicia sin pedir autenticación, ya está todo listo.
+> Es posible que ya estés autenticado mediante tu sesión de GitHub en Codespaces. Si Copilot CLI se inicia sin pedirte que te autentiques, ya está todo listo.
 
-## Confiar en el directorio y verificar que todo funciona
+## Familiarízate con la herramienta
 
-Ahora que estás en el prompt de Copilot CLI por primera vez, vamos a marcar como fiable este repositorio del taller y a comprobar que Copilot CLI está correctamente instalado y conectado.
+Los comandos que escribes en el prompt habitual del shell se ejecutan directamente en Codespaces. Cuando se inicia Copilot CLI, el lenguaje natural se envía al agente y los comandos slash controlan la conversación.
 
-1. Cuando Copilot CLI te pida que confirmes que confías en los archivos de esta carpeta, verás tres opciones:
-   - **Yes, proceed**: confiar solo durante esta sesión
-   - **Yes, and remember this folder for future sessions**: confiar de forma permanente
-   - **No, exit (Esc)**: no permitir el acceso a los archivos
-2. Para este taller, selecciona **Yes, and remember this folder for future sessions**, ya que trabajarás en este repositorio durante toda la sesión.
-3. Haz a Copilot una pregunta sencilla para verificar que funciona:
+1. Introduce `/model`, usa las teclas de flecha para seleccionar **Auto**, pulsa <kbd>Enter</kbd> y vuelve a pulsar <kbd>Enter</kbd> para confirmar.
+2. Introduce `/help` para ver los comandos disponibles en la versión instalada y pulsa <kbd>Esc</kbd> para cerrar la ayuda.
+3. Haz a Copilot una pregunta sencilla para comprobar que todo funciona:
 
-   ```
-   What files are in this project?
+   ```plaintext
+   What are the key files in this project?
    ```
 
-4. Copilot debería explorar el repositorio y ofrecer un resumen de la estructura del proyecto.
-5. Prueba el comando `/help` para ver los comandos de barra disponibles:
+4. Lee la respuesta y fíjate en que Copilot explora el repositorio antes de responder.
+5. Introduce `/mcp list` y confirma que está disponible el servidor MCP integrado de GitHub.
+6. Pide a Copilot que encuentre la incidencia de filtrado:
 
-   ```
-   /help
+   ```plaintext
+   Using GitHub MCP, find the issue in this repository titled "Allow users to filter games by category and publisher." Give me its URL and a short summary. Don't change anything.
    ```
 
-6. Sal de Copilot CLI introduciendo el siguiente comando en el terminal. Volveremos a Copilot CLI en un ejercicio posterior.
+7. Abre la URL y lee la incidencia. La usarás después de completar un primer cambio rápido.
 
+> [!TIP]
+> Una sesión normal de Copilot CLI trabaja en la rama que está seleccionada en el terminal; no crea automáticamente un árbol de trabajo. Crearás una rama de funcionalidad antes de cada cambio.
+
+## Usa el atajo del taller
+
+Normalmente, Copilot CLI pide permiso antes de usar herramientas fuera de los permisos establecidos. En este taller, lo volverás a iniciar con `--yolo`, un atajo aprobado por el usuario que elimina esas solicitudes de permiso dentro del Codespace para que puedas centrarte en los ejercicios.
+
+> [!CAUTION]
+> `--yolo` habilita los permisos automáticos completos (`--allow-all-tools`, `--allow-all-paths` y `--allow-all-urls`). Úsalo solo en un entorno aislado, como un Codespace o una máquina virtual, y nunca lo configures como alias predeterminado para el desarrollo diario. Consulta [Permitir y denegar el uso de herramientas][allow-all-warning] para obtener más información.
+
+En este taller, `--enable-all-github-mcp-tools` habilita las herramientas MCP de lectura y escritura de GitHub que se usarán en lecciones posteriores para trabajar con incidencias y solicitudes de incorporación de cambios. El Codespace limita el acceso a tu equipo local, pero los recursos de GitHub autenticados siguen siendo reales. Revisa los cambios antes de publicarlos o fusionarlos.
+
+1. Sal de Copilot CLI con `/exit`.
+2. Vuelve a iniciarlo desde la raíz del repositorio:
+
+   ```bash
+   copilot --yolo --enable-all-github-mcp-tools
    ```
-   exit
-   ```
+
+3. Haz otra pregunta rápida sobre el proyecto para confirmar que la conversación funciona y, después, sal con `/exit`.
+
+Copilot guarda las conversaciones automáticamente. Más adelante, cuando cambies instrucciones o añadas un agente, usarás `copilot --resume` para volver a la misma conversación y rama de la función.
 
 ## Resumen y siguientes pasos
 
-¡Enhorabuena! Has instalado y autenticado GitHub Copilot CLI correctamente. Has aprendido a:
+En esta lección:
 
-- instalar Copilot CLI con npm.
-- autenticarte con tu cuenta de GitHub.
-- confiar en un directorio para que Copilot CLI pueda trabajar con él.
-- verificar que la instalación funciona correctamente.
+- has instalado GitHub Copilot CLI con npm;
+- te has autenticado con tu cuenta de GitHub;
+- has confiado en el repositorio del taller y probado una conversación rápida;
+- has localizado la incidencia de filtrado mediante el servidor MCP integrado de GitHub.
 
-Ahora que Copilot CLI está instalado, vamos a darle a Copilot algo de contexto del proyecto. Continúa con el [Ejercicio 2 - Instrucciones personalizadas con CLI][next-lesson].
+A continuación, [harás tu primer cambio específico][next-lesson] y usarás Copilot CLI para mostrar una valoración por estrellas en las tarjetas de juegos.
 
 ## Recursos
 
-- [Instalar GitHub Copilot CLI][install-copilot-cli]
-- [Acerca de Copilot CLI][about-copilot-cli]
-- [Usar Copilot CLI][using-copilot-cli]
+- [Instala GitHub Copilot CLI][install-cli]
+- [Acerca de GitHub Copilot CLI][about-copilot-cli]
+- [Referencia de comandos de Copilot CLI][cli-reference]
 
 [previous-lesson]: ../0-prerequisites/
-[next-lesson]: ../2-custom-instructions/
-[install-copilot-cli]: https://docs.github.com/copilot/how-tos/set-up/install-copilot-cli
-[install-npm]: https://docs.github.com/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli#installing-with-npm-all-platforms
-[install-winget]: https://docs.github.com/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli#installing-with-winget-windows
-[install-homebrew]: https://docs.github.com/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli#installing-with-homebrew-macos-and-linux
+[next-lesson]: ../2-add-star-rating/
+[install-cli]: https://docs.github.com/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli
 [about-copilot-cli]: https://docs.github.com/copilot/concepts/agents/about-copilot-cli
-[using-copilot-cli]: https://docs.github.com/copilot/how-tos/use-copilot-agents/use-copilot-cli
+[cli-reference]: https://docs.github.com/copilot/reference/copilot-cli-reference/cli-command-reference
+[allow-all-warning]: https://docs.github.com/copilot/concepts/agents/about-copilot-cli#allowing-and-denying-tool-use

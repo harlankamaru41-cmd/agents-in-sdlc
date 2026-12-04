@@ -44,9 +44,9 @@ Tailspin Toys には、データベースを確認するためのキャンバス
 まず、プロジェクトに含まれる既存の Database Explorer キャンバスを使用します。実際に動作する例を使用すると、自分で作成する前に、リポジトリにスコープされたキャンバスの動作を確認できます。
 
 1. フィルター機能の pull request (PR) がマージされたことを確認し、ローカルの `main` を更新します。
-2. GitHub Copilot app に戻り、**Home screen** を選択します。
+2. GitHub Copilot app に戻り、**ホーム画面 (Home screen)** を選択します。
 3. リポジトリに `tailspin-toys` が選択されていることを確認します。
-4. 更新済みの `main` に基づく **new working tree** でセッションを作成し、**Interactive** モードを選択します。
+4. 更新済みの `main` に基づく**新しい作業ツリー (new working tree)** でセッションを作成し、**Interactive** モードを選択します。
 5. 必要に応じてローカルデータベースを準備し、変更せずに既存のキャンバスを開くよう Copilot に依頼します。
 
     ```plaintext
@@ -64,7 +64,7 @@ Tailspin Toys には、データベースを確認するためのキャンバス
     ```
 
 8. 結果が評価の降順で5件以内のゲームを含むことを確認します。
-9. **Files** を開いて `.github/extensions/database-explorer/extension.mjs` を確認します。キャンバスがプロジェクトとともに保存され、クエリを読み取り専用の `SELECT` 文と `WITH` 文に制限していることに注目してください。
+9. **ファイル (Files)** を開いて `.github/extensions/database-explorer/extension.mjs` を確認します。キャンバスがプロジェクトとともに保存され、クエリを読み取り専用の `SELECT` 文と `WITH` 文に制限していることに注目してください。
 10. セッションにファイルの変更がないことを確認します。
 
 ## Issue をトリアージするキャンバスを作成する

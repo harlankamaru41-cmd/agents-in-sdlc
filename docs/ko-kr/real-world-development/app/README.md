@@ -3,7 +3,7 @@ slug: ko-kr/real-world-development/app
 title: "GitHub Copilot app"
 authors:
   - geektrainer
-lastUpdated: 2026-09-17
+lastUpdated: 2026-10-22
 ---
 
 [**GitHub Copilot app**](https://docs.github.com/copilot/concepts/agents/github-copilot-app)은 Copilot CLI를 기반으로 구축된 데스크톱 애플리케이션으로, 에이전트 기반 개발을 하나의 집중된 워크스페이스에서 수행할 수 있게 해 줍니다. 병렬 에이전트 세션, 전환 가능한 세션 모드, 공유 캔버스, GitHub 이슈 및 끌어오기 요청 기본 관리 기능을 제공합니다. 여기에는 끌어오기 요청의 리베이스, 검토 피드백, 지속적 통합(CI) 수정, 병합 과정을 관리하는 **Agent Merge**도 포함됩니다.
@@ -18,7 +18,7 @@ lastUpdated: 2026-09-17
 6. Playwright Model Context Protocol(MCP) 서버를 추가하고 브라우저에서 필터링을 살펴보는 데 사용합니다.
 7. 품질 보증(QA) 사용자 지정 에이전트를 만들고 요구 사항, 커버리지, 검증 근거를 검토하는 데 사용합니다.
 8. 완성된 필터링 변경을 검토하고 두 번째 PR에 Agent Merge를 사용합니다.
-9. 기존 Database Explorer 캔버스를 사용한 다음, 리포지토리에 저장되는 이슈 분류 캔버스를 만들고 테스트합니다.
+9. 캔버스를 사용할 수 있는지 확인한 다음 Database Explorer를 사용하고, 리포지토리에 저장되는 이슈 분류 캔버스를 만들어 테스트합니다. 필요한 기능을 사용할 수 없다면 차단 요인을 기록하고 읽기 전용 대안을 사용하거나 마무리 단계로 진행합니다.
 
 워크숍에 집중할 수 있도록 별점 PR과 필터링 PR의 두 PR을 만듭니다. 필터링 PR에는 지침 업데이트, 스킬 업데이트, QA 프로필, 테스트도 포함됩니다. 각 PR은 업데이트된 `main`에서 시작합니다. 필터링과 품질 워크플로는 하나의 세션, 워크트리, 브랜치를 공유하므로 각 도구를 살펴보면서 앞선 작업을 이어 갈 수 있습니다. 마지막 캔버스 연습은 해당 세션에 유지되므로 PR 워크플로를 반복하지 않고 공유 화면을 만들고 테스트하는 데 집중할 수 있습니다.
 
@@ -42,18 +42,18 @@ lastUpdated: 2026-09-17
 
 워크숍에 참여하기 전에 다음 항목을 준비했는지 확인합니다.
 
-- [ ] 활성 **Copilot Student, Pro, Pro+, Business, or Enterprise** 플랜이 있는 GitHub 계정
-- [ ] **macOS, Linux, or Windows**를 실행하는 컴퓨터
+- [ ] 활성 **Copilot Student, Pro, Pro+, Business 또는 Enterprise** 플랜이 있는 GitHub 계정
+- [ ] **macOS, Linux 또는 Windows**를 실행하는 컴퓨터
 - [ ] 컴퓨터에 [Git 설치][install-git]
 
 > [!TIP]
-> 유료 플랜이 없습니까? 인증된 학생은 [GitHub Education][callout-student-plan-education]을 통해 GitHub Copilot을 무료로 사용할 수 있습니다. **Copilot Student** 플랜에는 이 워크숍에서 사용하는 에이전트, MCP, 코드 검토, Copilot CLI 기능이 포함되어 있으므로 모든 실습 과정을 완료할 수 있습니다.
+> 유료 플랜이 없습니까? 인증된 학생은 [GitHub Education][callout-student-plan-education]을 통해 GitHub Copilot을 무료로 사용할 수 있습니다. **Copilot Student** 플랜에는 이 워크숍에서 사용하는 에이전트, MCP, 코드 검토, Copilot CLI 기능이 포함되어 있으므로 모든 실습을 완료할 수 있습니다.
 
 > [!NOTE]
 > Copilot app은 codespace가 아니라 사용자의 컴퓨터에서 실행되므로, [레슨 0][ex0]에서는 앱을 설치하기 전에 Node.js를 설치하고 프로젝트 복사본을 만드는 방법을 안내합니다.
 
 > [!NOTE]
-> Copilot Business 또는 Copilot Enterprise를 사용하는 경우 앱을 사용하려면 관리자가 **Copilot CLI** 정책을 활성화해야 합니다.
+> Copilot Business 또는 Copilot Enterprise를 사용하는 경우 관리자가 **GitHub Copilot app** 정책을 활성화해야 합니다. 이 정책은 Copilot CLI 정책과 별개입니다.
 
 ## 시작하기
 
