@@ -62,7 +62,7 @@ public sealed class ImportExportControl : UserControl
 
         Dock = DockStyle.Fill;
         BackColor = Color.FromArgb(247, 246, 244);
-        Padding = new Padding(18);
+        Padding = new Padding(16);
 
         BuildLayout();
         LoadDropdownOptions();
@@ -79,10 +79,10 @@ public sealed class ImportExportControl : UserControl
             RowCount = 1,
             Margin = Padding.Empty
         };
-        splitContainer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52));
-        splitContainer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 16));
-        splitContainer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48));
-        splitContainer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        splitContainer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+        splitContainer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 14f));
+        splitContainer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+        splitContainer.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
         splitContainer.Controls.Add(BuildImportCard(), 0, 0);
         splitContainer.Controls.Add(BuildExportCard(), 2, 0);
@@ -101,116 +101,148 @@ public sealed class ImportExportControl : UserControl
             Dock = DockStyle.Fill,
             ColumnCount = 1,
             RowCount = 7,
-            Padding = new Padding(18),
+            Padding = new Padding(16),
             Margin = Padding.Empty
         };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));  // Header
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 62));  // Target Kelas & Mapel
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 84));  // Opsi Integrasi Siswa
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));  // Baris Pilih File & Template
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));  // Baris Hapus Permanen File / Baris
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));  // Tabel Pratinjau
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));  // Footer Simpan
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));       // 0: Header
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));       // 1: Target Kelas & Mapel
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));       // 2: Opsi Integrasi Siswa
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));       // 3: Baris Pilih File & Template
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));       // 4: Baris Hapus Permanen File / Baris
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));  // 5: Tabel Pratinjau
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 46f));  // 6: Footer Simpan
 
         // 1. Header Import
-        var header = new Panel { Dock = DockStyle.Fill };
+        var header = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            ColumnCount = 1,
+            RowCount = 2,
+            Margin = new Padding(0, 0, 0, 8)
+        };
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         header.Controls.Add(new Label
         {
             Text = "1. IMPORT DATA (Excel & PDF)",
-            Location = new Point(0, 0),
             AutoSize = true,
             ForeColor = Aubergine,
-            Font = new Font("Segoe UI", 12F, FontStyle.Bold)
-        });
-        header.Controls.Add(new Label
+            Font = new Font("Segoe UI", 11.5F, FontStyle.Bold),
+            Margin = new Padding(0, 0, 0, 2)
+        }, 0, 0);
+
+        var lblSubImport = new Label
         {
             Text = "Baca file .xlsx / .pdf, pratinjau sebelum simpan, atau hapus permanen file yang tidak perlu.",
-            Location = new Point(0, 26),
             AutoSize = true,
             ForeColor = MutedTextColor,
-            Font = new Font("Segoe UI", 8.8F)
-        });
+            Font = new Font("Segoe UI", 8.6F),
+            Margin = Padding.Empty
+        };
+        header.SizeChanged += (_, _) =>
+        {
+            if (header.Width > 20)
+                lblSubImport.MaximumSize = new Size(header.Width - 4, 0);
+        };
+        header.Controls.Add(lblSubImport, 0, 1);
         layout.Controls.Add(header, 0, 0);
 
         // 2. Target Kelas & Mata Pelajaran
         var targetGrid = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill,
+            Dock = DockStyle.Top,
+            AutoSize = true,
             ColumnCount = 2,
             RowCount = 2,
-            Margin = Padding.Empty
+            Margin = new Padding(0, 0, 0, 6)
         };
         targetGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         targetGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        targetGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 20));
-        targetGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
 
-        targetGrid.Controls.Add(CreateFieldLabel("Kelas Tujuan (Jika file tanpa kolom Kelas)"), 0, 0);
+        targetGrid.Controls.Add(CreateFieldLabel("Kelas Tujuan (Jika tanpa kolom Kelas)"), 0, 0);
         targetGrid.Controls.Add(CreateFieldLabel("Mata Pelajaran Tujuan (Untuk Nilai)"), 1, 0);
 
         _importClassroom.Dock = DockStyle.Fill;
         _importClassroom.DropDownStyle = ComboBoxStyle.DropDownList;
-        _importClassroom.Margin = new Padding(0, 2, 8, 0);
+        _importClassroom.Margin = new Padding(0, 2, 6, 0);
 
         _importSubject.Dock = DockStyle.Fill;
         _importSubject.DropDownStyle = ComboBoxStyle.DropDownList;
-        _importSubject.Margin = new Padding(8, 2, 0, 0);
+        _importSubject.Margin = new Padding(6, 2, 0, 0);
 
         targetGrid.Controls.Add(_importClassroom, 0, 1);
         targetGrid.Controls.Add(_importSubject, 1, 1);
         layout.Controls.Add(targetGrid, 0, 1);
 
         // 3. Opsi Integrasi Data Siswa
-        var optionsPanel = new FlowLayoutPanel
+        var optionsPanel = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill,
-            FlowDirection = FlowDirection.TopDown,
-            WrapContents = false,
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            ColumnCount = 1,
+            RowCount = 3,
             BackColor = SubtleBg,
-            Padding = new Padding(10, 6, 10, 6),
-            Margin = new Padding(0, 2, 0, 4)
+            Padding = new Padding(10, 8, 10, 8),
+            Margin = new Padding(0, 2, 0, 6)
         };
+        optionsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+
         _chkAddNewStudents.Text = "Otomatis tambahkan siswa baru ke Data Siswa (jika NISN/Nama belum ada)";
         _chkAddNewStudents.Checked = true;
         _chkAddNewStudents.AutoSize = true;
-        _chkAddNewStudents.Font = new Font("Segoe UI", 8.8F);
+        _chkAddNewStudents.Font = new Font("Segoe UI", 8.6F);
+        _chkAddNewStudents.Margin = new Padding(0, 0, 0, 3);
 
         _chkUpdateExisting.Text = "Perbarui biodata & penempatan kelas siswa lama yang cocok";
         _chkUpdateExisting.Checked = true;
         _chkUpdateExisting.AutoSize = true;
-        _chkUpdateExisting.Font = new Font("Segoe UI", 8.8F);
+        _chkUpdateExisting.Font = new Font("Segoe UI", 8.6F);
+        _chkUpdateExisting.Margin = new Padding(0, 0, 0, 3);
 
         _chkImportGrades.Text = "Simpan kolom nilai (NH / Sumatif Awal / Sumatif Akhir) jika tersedia di file";
         _chkImportGrades.Checked = true;
         _chkImportGrades.AutoSize = true;
-        _chkImportGrades.Font = new Font("Segoe UI", 8.8F);
+        _chkImportGrades.Font = new Font("Segoe UI", 8.6F);
+        _chkImportGrades.Margin = Padding.Empty;
 
-        optionsPanel.Controls.Add(_chkAddNewStudents);
-        optionsPanel.Controls.Add(_chkUpdateExisting);
-        optionsPanel.Controls.Add(_chkImportGrades);
+        optionsPanel.SizeChanged += (_, _) =>
+        {
+            int maxW = Math.Max(180, optionsPanel.ClientSize.Width - 24);
+            _chkAddNewStudents.MaximumSize = new Size(maxW, 0);
+            _chkUpdateExisting.MaximumSize = new Size(maxW, 0);
+            _chkImportGrades.MaximumSize = new Size(maxW, 0);
+        };
+
+        optionsPanel.Controls.Add(_chkAddNewStudents, 0, 0);
+        optionsPanel.Controls.Add(_chkUpdateExisting, 0, 1);
+        optionsPanel.Controls.Add(_chkImportGrades, 0, 2);
         layout.Controls.Add(optionsPanel, 0, 2);
 
         // 4. Baris Tombol Pilih File & Template
         var fileBar = new FlowLayoutPanel
         {
-            Dock = DockStyle.Fill,
+            Dock = DockStyle.Top,
+            AutoSize = true,
             FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false,
-            Margin = Padding.Empty,
-            Padding = new Padding(0, 2, 0, 0)
+            WrapContents = true,
+            Margin = new Padding(0, 0, 0, 4),
+            Padding = Padding.Empty
         };
 
         var btnBrowse = new Button
         {
             Text = "Pilih File Excel / PDF...",
-            Width = 165,
+            AutoSize = true,
+            MinimumSize = new Size(160, 32),
             Height = 32,
+            Padding = new Padding(10, 0, 10, 0),
             BackColor = Aubergine,
             ForeColor = Color.White,
             FlatStyle = FlatStyle.Flat,
             Cursor = Cursors.Hand,
-            Font = new Font("Segoe UI", 8.8F, FontStyle.Bold)
+            Font = new Font("Segoe UI", 8.7F, FontStyle.Bold),
+            Margin = new Padding(0, 0, 6, 4)
         };
         btnBrowse.FlatAppearance.BorderSize = 0;
         btnBrowse.Click += OnBrowseImportFile;
@@ -218,13 +250,15 @@ public sealed class ImportExportControl : UserControl
         var btnTemplate = new Button
         {
             Text = "Template Excel",
-            Width = 115,
+            AutoSize = true,
+            MinimumSize = new Size(115, 32),
             Height = 32,
+            Padding = new Padding(10, 0, 10, 0),
             BackColor = Color.White,
             ForeColor = TextColor,
             FlatStyle = FlatStyle.Flat,
             Cursor = Cursors.Hand,
-            Margin = new Padding(6, 0, 8, 0),
+            Margin = new Padding(0, 0, 8, 4),
             Font = new Font("Segoe UI", 8.5F)
         };
         btnTemplate.FlatAppearance.BorderColor = CardBorderColor;
@@ -244,49 +278,54 @@ public sealed class ImportExportControl : UserControl
         // 5. Baris Hapus Permanen File Tidak Perlu / Baris Pratinjau
         var cleanupBar = new FlowLayoutPanel
         {
-            Dock = DockStyle.Fill,
+            Dock = DockStyle.Top,
+            AutoSize = true,
             FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false,
-            Margin = Padding.Empty,
-            Padding = new Padding(0, 2, 0, 2)
+            WrapContents = true,
+            Margin = new Padding(0, 0, 0, 6),
+            Padding = Padding.Empty
         };
 
         _btnRemovePreviewRow.Text = "Hapus Baris Terpilih";
-        _btnRemovePreviewRow.Width = 138;
+        _btnRemovePreviewRow.AutoSize = true;
         _btnRemovePreviewRow.Height = 30;
+        _btnRemovePreviewRow.Padding = new Padding(8, 0, 8, 0);
         _btnRemovePreviewRow.BackColor = Color.White;
         _btnRemovePreviewRow.ForeColor = TextColor;
         _btnRemovePreviewRow.FlatStyle = FlatStyle.Flat;
         _btnRemovePreviewRow.Cursor = Cursors.Hand;
         _btnRemovePreviewRow.Enabled = false;
-        _btnRemovePreviewRow.Font = new Font("Segoe UI", 8.4F);
+        _btnRemovePreviewRow.Font = new Font("Segoe UI", 8.3F);
+        _btnRemovePreviewRow.Margin = new Padding(0, 0, 6, 4);
         _btnRemovePreviewRow.FlatAppearance.BorderColor = CardBorderColor;
         _btnRemovePreviewRow.Click += OnRemoveSelectedPreviewRow;
 
         _btnDeleteSelectedFile.Text = "Hapus Permanen File Ini";
-        _btnDeleteSelectedFile.Width = 160;
+        _btnDeleteSelectedFile.AutoSize = true;
         _btnDeleteSelectedFile.Height = 30;
+        _btnDeleteSelectedFile.Padding = new Padding(8, 0, 8, 0);
         _btnDeleteSelectedFile.BackColor = Color.FromArgb(253, 236, 234);
         _btnDeleteSelectedFile.ForeColor = DangerRed;
         _btnDeleteSelectedFile.FlatStyle = FlatStyle.Flat;
         _btnDeleteSelectedFile.Cursor = Cursors.Hand;
         _btnDeleteSelectedFile.Enabled = false;
-        _btnDeleteSelectedFile.Margin = new Padding(6, 0, 0, 0);
-        _btnDeleteSelectedFile.Font = new Font("Segoe UI", 8.4F, FontStyle.Bold);
+        _btnDeleteSelectedFile.Margin = new Padding(0, 0, 6, 4);
+        _btnDeleteSelectedFile.Font = new Font("Segoe UI", 8.3F, FontStyle.Bold);
         _btnDeleteSelectedFile.FlatAppearance.BorderColor = Color.FromArgb(230, 176, 170);
         _btnDeleteSelectedFile.Click += OnDeleteSelectedImportFilePermanently;
 
         var btnManageUnneededFiles = new Button
         {
             Text = "Hapus Permanen File Tidak Perlu...",
-            Width = 205,
+            AutoSize = true,
             Height = 30,
+            Padding = new Padding(8, 0, 8, 0),
             BackColor = Color.FromArgb(253, 236, 234),
             ForeColor = DangerRed,
             FlatStyle = FlatStyle.Flat,
             Cursor = Cursors.Hand,
-            Margin = new Padding(6, 0, 0, 0),
-            Font = new Font("Segoe UI", 8.4F, FontStyle.Bold)
+            Margin = new Padding(0, 0, 0, 4),
+            Font = new Font("Segoe UI", 8.3F, FontStyle.Bold)
         };
         btnManageUnneededFiles.FlatAppearance.BorderColor = Color.FromArgb(230, 176, 170);
         btnManageUnneededFiles.Click += OnOpenPermanentFileCleanupDialog;
@@ -308,15 +347,15 @@ public sealed class ImportExportControl : UserControl
             RowCount = 1,
             Margin = new Padding(0, 6, 0, 0)
         };
-        footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 65));
-        footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35));
-        footer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 60f));
+        footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40f));
+        footer.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
         _importSummaryLabel.Text = "Pilih file .xlsx atau .pdf untuk melihat pratinjau.";
         _importSummaryLabel.Dock = DockStyle.Fill;
         _importSummaryLabel.TextAlign = ContentAlignment.MiddleLeft;
         _importSummaryLabel.ForeColor = MutedTextColor;
-        _importSummaryLabel.Font = new Font("Segoe UI", 8.8F);
+        _importSummaryLabel.Font = new Font("Segoe UI", 8.6F);
 
         _commitImportButton.Text = "Simpan Hasil Import";
         _commitImportButton.Dock = DockStyle.Fill;
@@ -325,7 +364,7 @@ public sealed class ImportExportControl : UserControl
         _commitImportButton.FlatStyle = FlatStyle.Flat;
         _commitImportButton.Cursor = Cursors.Hand;
         _commitImportButton.Enabled = false;
-        _commitImportButton.Font = new Font("Segoe UI", 9.2F, FontStyle.Bold);
+        _commitImportButton.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
         _commitImportButton.FlatAppearance.BorderSize = 0;
         _commitImportButton.Click += OnCommitImport;
 
@@ -348,50 +387,66 @@ public sealed class ImportExportControl : UserControl
             Dock = DockStyle.Fill,
             ColumnCount = 1,
             RowCount = 6,
-            Padding = new Padding(18),
+            Padding = new Padding(16),
             Margin = Padding.Empty
         };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));  // Header
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 58));  // Jenis Data Export
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 60));  // Filter Kelas & Mapel
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));  // Checklist Kolom
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));  // Info Jumlah Baris
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));  // Tombol Export Excel & PDF
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));       // 0: Header
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));       // 1: Jenis Data Export
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));       // 2: Filter Kelas & Mapel
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));  // 3: Checklist Kolom
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 30f));  // 4: Info Jumlah Baris
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 46f));  // 5: Tombol Export Excel & PDF
 
         // 1. Header Export
-        var header = new Panel { Dock = DockStyle.Fill };
+        var header = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            ColumnCount = 1,
+            RowCount = 2,
+            Margin = new Padding(0, 0, 0, 8)
+        };
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         header.Controls.Add(new Label
         {
             Text = "2. EXPORT DATA (Excel & PDF)",
-            Location = new Point(0, 0),
             AutoSize = true,
             ForeColor = Aubergine,
-            Font = new Font("Segoe UI", 12F, FontStyle.Bold)
-        });
-        header.Controls.Add(new Label
+            Font = new Font("Segoe UI", 11.5F, FontStyle.Bold),
+            Margin = new Padding(0, 0, 0, 2)
+        }, 0, 0);
+
+        var lblSubExport = new Label
         {
             Text = "Sesuaikan jenis data dan kolom yang ingin dicetak ke Excel (.xlsx) atau PDF (.pdf).",
-            Location = new Point(0, 26),
             AutoSize = true,
             ForeColor = MutedTextColor,
-            Font = new Font("Segoe UI", 8.8F)
-        });
+            Font = new Font("Segoe UI", 8.6F),
+            Margin = Padding.Empty
+        };
+        header.SizeChanged += (_, _) =>
+        {
+            if (header.Width > 20)
+                lblSubExport.MaximumSize = new Size(header.Width - 4, 0);
+        };
+        header.Controls.Add(lblSubExport, 0, 1);
         layout.Controls.Add(header, 0, 0);
 
         // 2. Jenis Data Export
-        var kindPanel = new Panel { Dock = DockStyle.Fill };
-        kindPanel.Controls.Add(new Label
+        var kindPanel = new TableLayoutPanel
         {
-            Text = "Jenis Data yang Akan Di-Export",
-            Location = new Point(0, 0),
+            Dock = DockStyle.Top,
             AutoSize = true,
-            ForeColor = TextColor,
-            Font = new Font("Segoe UI", 8.8F, FontStyle.Bold)
-        });
-        _exportKind.Location = new Point(0, 22);
-        _exportKind.Width = 420;
-        _exportKind.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            ColumnCount = 1,
+            RowCount = 2,
+            Margin = new Padding(0, 0, 0, 6)
+        };
+        kindPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        kindPanel.Controls.Add(CreateFieldLabel("Jenis Data yang Akan Di-Export"), 0, 0);
+
+        _exportKind.Dock = DockStyle.Fill;
+        _exportKind.Margin = new Padding(0, 2, 0, 0);
         _exportKind.DropDownStyle = ComboBoxStyle.DropDownList;
         _exportKind.SelectedIndexChanged += (_, _) =>
         {
@@ -399,33 +454,32 @@ public sealed class ImportExportControl : UserControl
             RebuildExportColumnCheckboxes();
             UpdateExportRowCount();
         };
-        kindPanel.Controls.Add(_exportKind);
+        kindPanel.Controls.Add(_exportKind, 0, 1);
         layout.Controls.Add(kindPanel, 0, 1);
 
         // 3. Filter Kelas & Mata Pelajaran
         var filterGrid = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill,
+            Dock = DockStyle.Top,
+            AutoSize = true,
             ColumnCount = 2,
             RowCount = 2,
-            Margin = Padding.Empty
+            Margin = new Padding(0, 0, 0, 6)
         };
         filterGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         filterGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        filterGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 20));
-        filterGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
 
         filterGrid.Controls.Add(CreateFieldLabel("Filter Kelas"), 0, 0);
         filterGrid.Controls.Add(CreateFieldLabel("Mata Pelajaran"), 1, 0);
 
         _exportClassroom.Dock = DockStyle.Fill;
         _exportClassroom.DropDownStyle = ComboBoxStyle.DropDownList;
-        _exportClassroom.Margin = new Padding(0, 2, 8, 0);
+        _exportClassroom.Margin = new Padding(0, 2, 6, 0);
         _exportClassroom.SelectedIndexChanged += (_, _) => UpdateExportRowCount();
 
         _exportSubject.Dock = DockStyle.Fill;
         _exportSubject.DropDownStyle = ComboBoxStyle.DropDownList;
-        _exportSubject.Margin = new Padding(8, 2, 0, 0);
+        _exportSubject.Margin = new Padding(6, 2, 0, 0);
         _exportSubject.SelectedIndexChanged += (_, _) => UpdateExportRowCount();
 
         filterGrid.Controls.Add(_exportClassroom, 0, 1);
@@ -443,15 +497,16 @@ public sealed class ImportExportControl : UserControl
             Margin = new Padding(0, 4, 0, 4)
         };
         colBox.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        colBox.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
-        colBox.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        colBox.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        colBox.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
         var colHeader = new FlowLayoutPanel
         {
-            Dock = DockStyle.Fill,
+            Dock = DockStyle.Top,
+            AutoSize = true,
             FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false,
-            Margin = Padding.Empty
+            WrapContents = true,
+            Margin = new Padding(0, 0, 0, 6)
         };
         colHeader.Controls.Add(new Label
         {
@@ -459,14 +514,14 @@ public sealed class ImportExportControl : UserControl
             AutoSize = true,
             ForeColor = TextColor,
             Font = new Font("Segoe UI", 9F, FontStyle.Bold),
-            Padding = new Padding(0, 3, 12, 0)
+            Padding = new Padding(0, 2, 10, 0)
         });
 
         var selectAllLink = new LinkLabel
         {
             Text = "Pilih semua",
             AutoSize = true,
-            Padding = new Padding(0, 3, 8, 0),
+            Padding = new Padding(0, 2, 8, 0),
             Font = new Font("Segoe UI", 8.5F)
         };
         selectAllLink.LinkClicked += (_, _) =>
@@ -478,7 +533,7 @@ public sealed class ImportExportControl : UserControl
         {
             Text = "Kosongkan",
             AutoSize = true,
-            Padding = new Padding(0, 3, 0, 0),
+            Padding = new Padding(0, 2, 0, 0),
             Font = new Font("Segoe UI", 8.5F)
         };
         clearAllLink.LinkClicked += (_, _) =>
@@ -502,7 +557,7 @@ public sealed class ImportExportControl : UserControl
         _exportPreviewCountLabel.Dock = DockStyle.Fill;
         _exportPreviewCountLabel.TextAlign = ContentAlignment.MiddleLeft;
         _exportPreviewCountLabel.ForeColor = MutedTextColor;
-        _exportPreviewCountLabel.Font = new Font("Segoe UI", 8.8F);
+        _exportPreviewCountLabel.Font = new Font("Segoe UI", 8.6F);
         layout.Controls.Add(_exportPreviewCountLabel, 0, 4);
 
         // 6. Dua Tombol Terpisah: Export Excel & Export PDF
@@ -513,9 +568,9 @@ public sealed class ImportExportControl : UserControl
             RowCount = 1,
             Margin = new Padding(0, 4, 0, 0)
         };
-        exportButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        exportButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        exportButtons.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        exportButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+        exportButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+        exportButtons.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
         var btnExportExcel = new Button
         {
@@ -526,7 +581,7 @@ public sealed class ImportExportControl : UserControl
             ForeColor = Color.White,
             FlatStyle = FlatStyle.Flat,
             Cursor = Cursors.Hand,
-            Font = new Font("Segoe UI", 9.2F, FontStyle.Bold)
+            Font = new Font("Segoe UI", 9F, FontStyle.Bold)
         };
         btnExportExcel.FlatAppearance.BorderSize = 0;
         btnExportExcel.Click += (_, _) => ExecuteExport(isPdf: false);
@@ -540,7 +595,7 @@ public sealed class ImportExportControl : UserControl
             ForeColor = Color.White,
             FlatStyle = FlatStyle.Flat,
             Cursor = Cursors.Hand,
-            Font = new Font("Segoe UI", 9.2F, FontStyle.Bold)
+            Font = new Font("Segoe UI", 9F, FontStyle.Bold)
         };
         btnExportPdf.FlatAppearance.BorderSize = 0;
         btnExportPdf.Click += (_, _) => ExecuteExport(isPdf: true);
@@ -596,6 +651,7 @@ public sealed class ImportExportControl : UserControl
         _previewGrid.AllowUserToAddRows = false;
         _previewGrid.AllowUserToDeleteRows = false;
         _previewGrid.AllowUserToResizeRows = false;
+        _previewGrid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
         _previewGrid.ReadOnly = true;
         _previewGrid.RowHeadersVisible = false;
         _previewGrid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
@@ -609,7 +665,8 @@ public sealed class ImportExportControl : UserControl
         {
             BackColor = Color.FromArgb(247, 246, 244),
             ForeColor = TextColor,
-            Font = new Font("Segoe UI", 8.5F, FontStyle.Bold)
+            Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+            WrapMode = DataGridViewTriState.False
         };
         _previewGrid.DefaultCellStyle = new DataGridViewCellStyle
         {
@@ -617,14 +674,14 @@ public sealed class ImportExportControl : UserControl
             Padding = new Padding(4)
         };
 
-        _previewGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "RowNo", HeaderText = "No", Width = 40 });
-        _previewGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "FullName", HeaderText = "Nama Siswa", Width = 155 });
-        _previewGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Nisn", HeaderText = "NISN", Width = 100 });
-        _previewGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Class", HeaderText = "Kelas", Width = 80 });
-        _previewGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "NH", HeaderText = "NH", Width = 55 });
-        _previewGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Early", HeaderText = "S.Awal", Width = 62 });
-        _previewGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Final", HeaderText = "S.Akhir", Width = 65 });
-        _previewGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Status", HeaderText = "Status Sinkronisasi", Width = 140 });
+        _previewGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "RowNo", HeaderText = "No", FillWeight = 7f, MinimumWidth = 36 });
+        _previewGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "FullName", HeaderText = "Nama Siswa", FillWeight = 26f, MinimumWidth = 130 });
+        _previewGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Nisn", HeaderText = "NISN", FillWeight = 14f, MinimumWidth = 85 });
+        _previewGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Class", HeaderText = "Kelas", FillWeight = 11f, MinimumWidth = 65 });
+        _previewGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "NH", HeaderText = "NH", FillWeight = 8f, MinimumWidth = 48 });
+        _previewGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Early", HeaderText = "S.Awal", FillWeight = 9f, MinimumWidth = 56 });
+        _previewGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Final", HeaderText = "S.Akhir", FillWeight = 9f, MinimumWidth = 58 });
+        _previewGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Status", HeaderText = "Status", FillWeight = 16f, MinimumWidth = 95 });
     }
 
     private void RebuildExportColumnCheckboxes()
@@ -807,10 +864,11 @@ public sealed class ImportExportControl : UserControl
         using var dlg = new Form
         {
             Text = "Hapus Permanen File Tidak Perlu (Backup & Dokumen Lama)",
-            Size = new Size(700, 480),
+            ClientSize = new Size(920, 540),
             StartPosition = FormStartPosition.CenterParent,
-            FormBorderStyle = FormBorderStyle.FixedDialog,
-            MaximizeBox = false,
+            FormBorderStyle = FormBorderStyle.Sizable,
+            MinimumSize = new Size(760, 460),
+            MaximizeBox = true,
             MinimizeBox = false,
             BackColor = Color.White,
             Font = new Font("Segoe UI", 9.2F)
@@ -821,8 +879,9 @@ public sealed class ImportExportControl : UserControl
             Dock = DockStyle.Fill,
             ColumnCount = 1,
             RowCount = 4,
-            Padding = new Padding(14)
+            Padding = new Padding(16)
         };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
@@ -834,7 +893,12 @@ public sealed class ImportExportControl : UserControl
             AutoSize = true,
             ForeColor = TextColor,
             Font = new Font("Segoe UI", 9F, FontStyle.Bold),
-            Margin = new Padding(0, 0, 0, 6)
+            Margin = new Padding(0, 0, 0, 8)
+        };
+        layout.SizeChanged += (_, _) =>
+        {
+            if (layout.ClientSize.Width > 40)
+                lblDesc.MaximumSize = new Size(layout.ClientSize.Width - 36, 0);
         };
 
         var topActions = new FlowLayoutPanel
@@ -842,13 +906,15 @@ public sealed class ImportExportControl : UserControl
             Dock = DockStyle.Top,
             AutoSize = true,
             FlowDirection = FlowDirection.LeftToRight,
-            Margin = new Padding(0, 0, 0, 6)
+            WrapContents = true,
+            Margin = new Padding(0, 0, 0, 8)
         };
 
         var chkList = new CheckedListBox
         {
             Dock = DockStyle.Fill,
             CheckOnClick = true,
+            HorizontalScrollbar = true,
             BorderStyle = BorderStyle.FixedSingle
         };
 
@@ -856,6 +922,8 @@ public sealed class ImportExportControl : UserControl
 
         void AddFilesToChecklist(IEnumerable<FileInfo> files)
         {
+            int maxWidth = chkList.HorizontalExtent;
+            using var g = chkList.CreateGraphics();
             foreach (var fi in files.OrderByDescending(f => f.LastWriteTime))
             {
                 if (fileItems.Any(x => string.Equals(x.FullName, fi.FullName, StringComparison.OrdinalIgnoreCase)))
@@ -863,8 +931,13 @@ public sealed class ImportExportControl : UserControl
 
                 fileItems.Add(fi);
                 double kb = Math.Max(1, Math.Round(fi.Length / 1024.0, 1));
-                chkList.Items.Add($"{fi.Name}   ({kb} KB  •  {fi.LastWriteTime:dd/MM/yyyy HH:mm})   [{fi.DirectoryName}]", false);
+                string entryText = $"{fi.Name}   ({kb} KB  •  {fi.LastWriteTime:dd/MM/yyyy HH:mm})   [{fi.DirectoryName}]";
+                chkList.Items.Add(entryText, false);
+                int itemWidth = (int)Math.Ceiling(g.MeasureString(entryText, chkList.Font).Width) + 40;
+                if (itemWidth > maxWidth)
+                    maxWidth = itemWidth;
             }
+            chkList.HorizontalExtent = maxWidth;
         }
 
         AddFilesToChecklist(candidateFiles);
@@ -873,11 +946,13 @@ public sealed class ImportExportControl : UserControl
         {
             Text = "+ Pilih File Tidak Perlu dari Folder Lain...",
             AutoSize = true,
-            Height = 30,
+            Height = 32,
+            Padding = new Padding(10, 0, 10, 0),
             BackColor = SubtleBg,
             ForeColor = TextColor,
             FlatStyle = FlatStyle.Flat,
-            Cursor = Cursors.Hand
+            Cursor = Cursors.Hand,
+            Margin = new Padding(0, 0, 8, 4)
         };
         btnAddOtherFiles.FlatAppearance.BorderColor = CardBorderColor;
         btnAddOtherFiles.Click += (_, _) =>
@@ -898,12 +973,13 @@ public sealed class ImportExportControl : UserControl
         {
             Text = "Centang Semua",
             AutoSize = true,
-            Height = 30,
+            Height = 32,
+            Padding = new Padding(10, 0, 10, 0),
             BackColor = Color.White,
             ForeColor = TextColor,
             FlatStyle = FlatStyle.Flat,
             Cursor = Cursors.Hand,
-            Margin = new Padding(8, 0, 0, 0)
+            Margin = new Padding(0, 0, 0, 4)
         };
         btnSelectAll.FlatAppearance.BorderColor = CardBorderColor;
         btnSelectAll.Click += (_, _) =>
@@ -920,15 +996,16 @@ public sealed class ImportExportControl : UserControl
             Dock = DockStyle.Top,
             AutoSize = true,
             FlowDirection = FlowDirection.RightToLeft,
-            Margin = new Padding(0, 8, 0, 0)
+            WrapContents = true,
+            Margin = new Padding(0, 10, 0, 0)
         };
 
         var btnDeleteChecked = new Button
         {
             Text = "Hapus Permanen File Tercentang",
             AutoSize = true,
-            Height = 34,
-            Padding = new Padding(12, 0, 12, 0),
+            Height = 36,
+            Padding = new Padding(14, 0, 14, 0),
             BackColor = DangerRed,
             ForeColor = Color.White,
             FlatStyle = FlatStyle.Flat,

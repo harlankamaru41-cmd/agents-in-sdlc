@@ -743,17 +743,20 @@ public sealed class GradeEntryControl : UserControl
         _grid.AllowUserToDeleteRows = false;
         _grid.AllowUserToResizeRows = false;
         _grid.AutoGenerateColumns = false;
+        _grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
         _grid.BackgroundColor = Color.White;
         _grid.BorderStyle = BorderStyle.FixedSingle;
         _grid.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
-        _grid.ColumnHeadersHeight = 42;
+        _grid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
+        _grid.ColumnHeadersHeight = 44;
         _grid.ColumnHeadersDefaultCellStyle = new DataGridViewCellStyle
         {
             BackColor = Color.FromArgb(247, 246, 244),
             ForeColor = TextColor,
             Font = new Font("Segoe UI", 9F, FontStyle.Bold),
             SelectionBackColor = Color.FromArgb(247, 246, 244),
-            SelectionForeColor = TextColor
+            SelectionForeColor = TextColor,
+            WrapMode = DataGridViewTriState.False
         };
         _grid.DefaultCellStyle = new DataGridViewCellStyle
         {
@@ -896,13 +899,13 @@ public sealed class GradeEntryControl : UserControl
         {
             _grid.Rows.Clear();
             _grid.Columns.Clear();
-            AddColumn("FullName", "Nama siswa", 200, true);
-            AddColumn("StudentNumber", "NISN", 120, true);
-            AddColumn("DailyAverage", "NH", 100, true, "0.##");
-            AddComponentColumn("EarlySummative", "Sumatif awal", GradeComponent.EarlySummative);
-            AddComponentColumn("FinalSummative", "Sumatif akhir", GradeComponent.FinalSummative);
-            AddColumn("FinalScore", "Nilai akhir", 110, true, "0.##");
-            AddColumn("Status", "Ketuntasan", 130, true);
+            AddColumn("FullName", "Nama siswa", fillWeight: 28f, minimumWidth: 210, readOnly: true);
+            AddColumn("StudentNumber", "NISN", fillWeight: 14f, minimumWidth: 115, readOnly: true);
+            AddColumn("DailyAverage", "NH", fillWeight: 9f, minimumWidth: 75, readOnly: true, format: "0.##", alignCenter: true);
+            AddComponentColumn("EarlySummative", "Sumatif awal", GradeComponent.EarlySummative, fillWeight: 13f, minimumWidth: 115);
+            AddComponentColumn("FinalSummative", "Sumatif akhir", GradeComponent.FinalSummative, fillWeight: 13f, minimumWidth: 115);
+            AddColumn("FinalScore", "Nilai akhir", fillWeight: 11f, minimumWidth: 95, readOnly: true, format: "0.##", alignCenter: true);
+            AddColumn("Status", "Ketuntasan", fillWeight: 12f, minimumWidth: 110, readOnly: true, alignCenter: true);
 
             foreach (var grade in _grades.GetRows(_period.Id, classroomId, subjectId))
             {
@@ -940,29 +943,53 @@ public sealed class GradeEntryControl : UserControl
         _setupAction = action;
     }
 
-    private void AddComponentColumn(string name, string title, GradeComponent component)
+    private void AddComponentColumn(
+        string name,
+        string title,
+        GradeComponent component,
+        float fillWeight,
+        int minimumWidth)
     {
         AddColumn(
             name,
             title,
-            120,
+            fillWeight,
+            minimumWidth,
             component != _component,
-            "0.##");
+            "0.##",
+            alignCenter: true);
     }
 
-    private void AddColumn(string name, string title, int width, bool readOnly, string? format = null)
+    private void AddColumn(
+        string name,
+        string title,
+        float fillWeight,
+        int minimumWidth,
+        bool readOnly,
+        string? format = null,
+        bool alignCenter = false)
     {
         var column = new DataGridViewTextBoxColumn
         {
             Name = name,
             HeaderText = title,
-            Width = width,
+            FillWeight = fillWeight,
+            MinimumWidth = minimumWidth,
+            AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill,
             ReadOnly = readOnly
         };
+
+        if (alignCenter)
+        {
+            column.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleCenter;
+            column.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
+        }
+
         if (format is not null)
         {
-            column.DefaultCellStyle = new DataGridViewCellStyle { Format = format };
+            column.DefaultCellStyle.Format = format;
         }
+
         _grid.Columns.Add(column);
     }
 
