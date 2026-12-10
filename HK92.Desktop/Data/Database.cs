@@ -53,6 +53,7 @@ public sealed class Database
                 FullName TEXT NOT NULL CHECK (length(trim(FullName)) > 0),
                 StudentNumber TEXT NULL UNIQUE,
                 Nisn TEXT NULL UNIQUE,
+                DapodikAnggotaRombelId TEXT NULL,
                 ParentWhatsApp TEXT NOT NULL DEFAULT '',
                 IsActive INTEGER NOT NULL DEFAULT 1 CHECK (IsActive IN (0, 1)),
                 CreatedAt TEXT NOT NULL DEFAULT (datetime('now')),
@@ -124,6 +125,22 @@ public sealed class Database
                     REFERENCES Enrollments(StudentId, ClassroomId, AcademicPeriodId)
             );
 
+            CREATE TABLE IF NOT EXISTS AssessmentScores (
+                ScoreId INTEGER PRIMARY KEY AUTOINCREMENT,
+                AcademicPeriodId INTEGER NOT NULL REFERENCES AcademicPeriods(Id),
+                ClassroomId INTEGER NOT NULL REFERENCES Classrooms(Id),
+                SubjectId INTEGER NOT NULL REFERENCES Subjects(Id),
+                StudentId INTEGER NOT NULL REFERENCES Students(Id),
+                AnggotaRombelId TEXT NULL,
+                ComponentType TEXT NOT NULL CHECK (ComponentType IN ('TP', 'SAS')),
+                ComponentIndex INTEGER NOT NULL CHECK (ComponentIndex >= 0),
+                NumericScore INTEGER NOT NULL CHECK (NumericScore BETWEEN 0 AND 100),
+                SourceType TEXT NOT NULL DEFAULT 'AutoSynthesized' CHECK (SourceType IN ('Manual', 'AutoSynthesized')),
+                IsLocked INTEGER NOT NULL DEFAULT 0 CHECK (IsLocked IN (0, 1)),
+                UpdatedAt TEXT NOT NULL DEFAULT (datetime('now')),
+                UNIQUE (AcademicPeriodId, ClassroomId, SubjectId, StudentId, ComponentType, ComponentIndex)
+            );
+
             CREATE TABLE IF NOT EXISTS LessonMeetings (
                 Id INTEGER PRIMARY KEY AUTOINCREMENT,
                 AcademicPeriodId INTEGER NOT NULL REFERENCES AcademicPeriods(Id),
@@ -174,10 +191,11 @@ public sealed class Database
             """;
         command.ExecuteNonQuery();
 
-        EnsureStudentWhatsAppColumn(connection);
+        EnsureStudentColumn(connection, "ParentWhatsApp", "TEXT NOT NULL DEFAULT ''");
+        EnsureStudentColumn(connection, "DapodikAnggotaRombelId", "TEXT NULL");
     }
 
-    private static void EnsureStudentWhatsAppColumn(SqliteConnection connection)
+    private static void EnsureStudentColumn(SqliteConnection connection, string targetColumnName, string columnDefinition)
     {
         using var checkCmd = connection.CreateCommand();
         checkCmd.CommandText = "PRAGMA table_info(Students);";
@@ -188,7 +206,7 @@ public sealed class Database
             while (reader.Read())
             {
                 var columnName = reader.GetString(1);
-                if (string.Equals(columnName, "ParentWhatsApp", StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(columnName, targetColumnName, StringComparison.OrdinalIgnoreCase))
                 {
                     hasColumn = true;
                     break;
@@ -199,7 +217,7 @@ public sealed class Database
         if (!hasColumn)
         {
             using var alterCmd = connection.CreateCommand();
-            alterCmd.CommandText = "ALTER TABLE Students ADD COLUMN ParentWhatsApp TEXT NOT NULL DEFAULT '';";
+            alterCmd.CommandText = $"ALTER TABLE Students ADD COLUMN {targetColumnName} {columnDefinition};";
             alterCmd.ExecuteNonQuery();
         }
     }
@@ -339,5 +357,3 @@ public sealed class Database
         return result;
     }
 }
-
-

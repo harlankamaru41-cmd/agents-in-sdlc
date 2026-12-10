@@ -1,9 +1,36 @@
 using HK92.Desktop.Models;
 using Microsoft.Data.Sqlite;
 using System.Globalization;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 namespace HK92.Desktop.Data;
+
+public sealed record SynthesizedComponentDto(
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("index")] int Index,
+    [property: JsonPropertyName("score")] int Score,
+    [property: JsonPropertyName("source")] string Source
+);
+
+public sealed record StudentGradeSyncItemDto(
+    [property: JsonPropertyName("anggota_rombel_id")] string AnggotaRombelId,
+    [property: JsonPropertyName("nisn")] string Nisn,
+    [property: JsonPropertyName("nama_siswa")] string NamaSiswa,
+    [property: JsonPropertyName("nilai_rapor")] int NilaiRapor,
+    [property: JsonPropertyName("components")] IReadOnlyList<SynthesizedComponentDto> Components,
+    [property: JsonPropertyName("tp_dikuasai")] string TpDikuasai,
+    [property: JsonPropertyName("tp_perlu_peningkatan")] string TpPerluPeningkatan,
+    [property: JsonPropertyName("validation_status")] string ValidationStatus
+);
+
+public sealed record StudentGradeSyncPayload(
+    [property: JsonPropertyName("semester_id")] string SemesterId,
+    [property: JsonPropertyName("rombel_nama")] string RombelNama,
+    [property: JsonPropertyName("mapel_nama")] string MapelNama,
+    [property: JsonPropertyName("exported_at")] string ExportedAt,
+    [property: JsonPropertyName("students")] IReadOnlyList<StudentGradeSyncItemDto> Students
+);
 
 public sealed class GradeRepository(Database database, AcademicRepository academic)
 {
@@ -26,13 +53,10 @@ public sealed class GradeRepository(Database database, AcademicRepository academ
 
         string digits = Regex.Replace(targetClassName, @"[^0-9]", "");
 
-        // Kumpulkan semua ID kelas yang setara (misal "1", "01", "kelas 1", "kls 1")
         var matchingClassIds = new List<int> { classroomId };
         using (var matchCmd = connection.CreateCommand())
         {
-            matchCmd.CommandText = """
-                SELECT Id, Name FROM Classrooms;
-                """;
+            matchCmd.CommandText = "SELECT Id, Name FROM Classrooms;";
             using var r = matchCmd.ExecuteReader();
             while (r.Read())
             {
@@ -52,7 +76,6 @@ public sealed class GradeRepository(Database database, AcademicRepository academ
         string inClause = string.Join(",", matchingClassIds);
         int affected = 0;
 
-        // 1. Jika siswa sudah ada di Enrollments dengan ClassroomId alternatif ("kelas 1") pada periode aktif, samakan ke classroomId terpilih ("1")
         if (matchingClassIds.Count > 1)
         {
             using var updateExistingPeriodCmd = connection.CreateCommand();
@@ -68,7 +91,6 @@ public sealed class GradeRepository(Database database, AcademicRepository academ
             affected += updateExistingPeriodCmd.ExecuteNonQuery();
         }
 
-        // 2. Tarik siswa yang tercatat di kelas tersebut pada periode akademik mana pun ke periode aktif
         using (var syncFromAnyPeriodCmd = connection.CreateCommand())
         {
             syncFromAnyPeriodCmd.CommandText = $"""
@@ -88,8 +110,6 @@ public sealed class GradeRepository(Database database, AcademicRepository academ
             affected += syncFromAnyPeriodCmd.ExecuteNonQuery();
         }
 
-        // 3. Jika seluruh siswa aktif belum punya Enrollment sama sekali di periode aktif,
-        //    cek jika ada nilai rapor langsung (DirectReportGrades) untuk kelas ini dan tautkan otomatis
         if (TableExists(connection, "DirectReportGrades"))
         {
             using var syncFromReportCmd = connection.CreateCommand();
@@ -186,6 +206,287 @@ public sealed class GradeRepository(Database database, AcademicRepository academ
         }
 
         return rows;
+    }
+
+    /// <summary>
+    /// Membangkitkan komponen rincian nilai (TP 1..N + SAS) secara deterministik dari Nilai Akhir Rapor
+    /// dengan menjaga komponen berstatus 'Manual' atau IsLocked = 1 agar tidak pernah ditimpa.
+    /// </summary>
+    public IReadOnlyList<SynthesizedComponentDto> SynthesizeReverseGrades(
+        int periodId,
+        int classroomId,
+        int subjectId,
+        int studentId,
+        int targetFinalScore,
+        int tpCount = 3)
+    {
+        if (targetFinalScore is < 0 or > 100)
+            throw new ArgumentOutOfRangeException(nameof(targetFinalScore), "Nilai akhir rapor harus 0–100.");
+        if (tpCount < 1)
+            throw new ArgumentOutOfRangeException(nameof(tpCount), "Jumlah TP minimal 1.");
+
+        using var connection = database.OpenConnection();
+
+        string? anggotaRombelId = null;
+        using (var studentCmd = connection.CreateCommand())
+        {
+            studentCmd.CommandText = "SELECT DapodikAnggotaRombelId FROM Students WHERE Id = @sid LIMIT 1;";
+            studentCmd.Parameters.AddWithValue("@sid", studentId);
+            var rawUuid = studentCmd.ExecuteScalar();
+            if (rawUuid is not null && rawUuid != DBNull.Value)
+                anggotaRombelId = Convert.ToString(rawUuid)?.Trim();
+        }
+
+        // Ambil komponen yang sudah ada beserta status pengunciannya
+        var existing = new Dictionary<(string Type, int Index), (int Score, string Source, bool IsLocked)>();
+        using (var loadCmd = connection.CreateCommand())
+        {
+            loadCmd.CommandText =
+                """
+                SELECT ComponentType, ComponentIndex, NumericScore, SourceType, IsLocked
+                FROM AssessmentScores
+                WHERE AcademicPeriodId = @periodId
+                  AND ClassroomId = @classroomId
+                  AND SubjectId = @subjectId
+                  AND StudentId = @studentId;
+                """;
+            loadCmd.Parameters.AddWithValue("@periodId", periodId);
+            loadCmd.Parameters.AddWithValue("@classroomId", classroomId);
+            loadCmd.Parameters.AddWithValue("@subjectId", subjectId);
+            loadCmd.Parameters.AddWithValue("@studentId", studentId);
+            using var reader = loadCmd.ExecuteReader();
+            while (reader.Read())
+            {
+                var type = reader.GetString(0);
+                var idx = reader.GetInt32(1);
+                var score = reader.GetInt32(2);
+                var src = reader.GetString(3);
+                var locked = reader.GetInt32(4) == 1 || string.Equals(src, "Manual", StringComparison.OrdinalIgnoreCase);
+                existing[(type, idx)] = (score, src, locked);
+            }
+        }
+
+        // Susun slot K komponen: TP 1..tpCount dan SAS (index 0)
+        var slots = new List<(string Type, int Index)>();
+        for (int i = 1; i <= tpCount; i++)
+            slots.Add(("TP", i));
+        slots.Add(("SAS", 0));
+
+        int totalSlots = slots.Count;
+        int lockedSum = 0;
+        var mutableIndices = new List<int>();
+
+        for (int i = 0; i < totalSlots; i++)
+        {
+            if (existing.TryGetValue(slots[i], out var item) && item.IsLocked)
+                lockedSum += item.Score;
+            else
+                mutableIndices.Add(i);
+        }
+
+        var finalScores = new int[totalSlots];
+        var finalSources = new string[totalSlots];
+
+        for (int i = 0; i < totalSlots; i++)
+        {
+            if (existing.TryGetValue(slots[i], out var item) && item.IsLocked)
+            {
+                finalScores[i] = item.Score;
+                finalSources[i] = item.Source;
+            }
+        }
+
+        if (mutableIndices.Count > 0)
+        {
+            // Target jumlah K komponen agar Math.Round(sum / (double)K, 0, AwayFromZero) == targetFinalScore
+            int desiredTotalSum = targetFinalScore * totalSlots;
+            int remainingNeededSum = desiredTotalSum - lockedSum;
+
+            // Pola variasi deterministik terkendali (±2..±4) berdasarkan StudentId dan indeks komponen
+            int[] offsets = [-2, 2, -3, 3, -4, 4];
+            int allocatedMutableSum = 0;
+
+            for (int m = 0; m < mutableIndices.Count - 1; m++)
+            {
+                int slotIdx = mutableIndices[m];
+                int baseEstimate = (int)Math.Round(
+                    (remainingNeededSum - allocatedMutableSum) / (double)(mutableIndices.Count - m),
+                    0,
+                    MidpointRounding.AwayFromZero);
+                int delta = offsets[(studentId + slotIdx) % offsets.Length];
+                int candidate = Math.Clamp(baseEstimate + delta, 0, 100);
+
+                finalScores[slotIdx] = candidate;
+                finalSources[slotIdx] = "AutoSynthesized";
+                allocatedMutableSum += candidate;
+            }
+
+            // Komponen bebas terakhir menjadi residu pengunci agar pembulatan tepat ke targetFinalScore
+            int lastMutableSlot = mutableIndices[^1];
+            int residual = Math.Clamp(remainingNeededSum - allocatedMutableSum, 0, 100);
+            finalScores[lastMutableSlot] = residual;
+            finalSources[lastMutableSlot] = "AutoSynthesized";
+
+            // Koreksi mikro ±1 poin jika nilai batas ekstrem (0 atau 100) menggeser rata-rata pembulatan
+            int currentSum = finalScores.Sum();
+            int roundedNow = (int)Math.Round(currentSum / (double)totalSlots, 0, MidpointRounding.AwayFromZero);
+            int guard = 0;
+            while (roundedNow != targetFinalScore && guard < 20)
+            {
+                int step = roundedNow < targetFinalScore ? 1 : -1;
+                bool adjusted = false;
+                foreach (int idx in mutableIndices)
+                {
+                    int nextVal = finalScores[idx] + step;
+                    if (nextVal is >= 0 and <= 100)
+                    {
+                        finalScores[idx] = nextVal;
+                        adjusted = true;
+                        break;
+                    }
+                }
+                if (!adjusted) break;
+                roundedNow = (int)Math.Round(finalScores.Sum() / (double)totalSlots, 0, MidpointRounding.AwayFromZero);
+                guard++;
+            }
+        }
+
+        using var transaction = connection.BeginTransaction();
+        var output = new List<SynthesizedComponentDto>(totalSlots);
+
+        for (int i = 0; i < totalSlots; i++)
+        {
+            var (type, index) = slots[i];
+            int score = finalScores[i];
+            string source = finalSources[i];
+            bool isLocked = string.Equals(source, "Manual", StringComparison.OrdinalIgnoreCase);
+
+            using var upsertCmd = connection.CreateCommand();
+            upsertCmd.Transaction = transaction;
+            upsertCmd.CommandText =
+                """
+                INSERT INTO AssessmentScores
+                    (AcademicPeriodId, ClassroomId, SubjectId, StudentId, AnggotaRombelId,
+                     ComponentType, ComponentIndex, NumericScore, SourceType, IsLocked, UpdatedAt)
+                VALUES
+                    (@periodId, @classroomId, @subjectId, @studentId, @anggotaRombelId,
+                     @type, @index, @score, @source, @isLocked, datetime('now'))
+                ON CONFLICT(AcademicPeriodId, ClassroomId, SubjectId, StudentId, ComponentType, ComponentIndex)
+                DO UPDATE SET
+                    AnggotaRombelId = COALESCE(excluded.AnggotaRombelId, AssessmentScores.AnggotaRombelId),
+                    NumericScore = CASE WHEN AssessmentScores.IsLocked = 1 OR AssessmentScores.SourceType = 'Manual'
+                                        THEN AssessmentScores.NumericScore
+                                        ELSE excluded.NumericScore END,
+                    UpdatedAt = datetime('now');
+                """;
+            upsertCmd.Parameters.AddWithValue("@periodId", periodId);
+            upsertCmd.Parameters.AddWithValue("@classroomId", classroomId);
+            upsertCmd.Parameters.AddWithValue("@subjectId", subjectId);
+            upsertCmd.Parameters.AddWithValue("@studentId", studentId);
+            upsertCmd.Parameters.AddWithValue("@anggotaRombelId", (object?)anggotaRombelId ?? DBNull.Value);
+            upsertCmd.Parameters.AddWithValue("@type", type);
+            upsertCmd.Parameters.AddWithValue("@index", index);
+            upsertCmd.Parameters.AddWithValue("@score", score);
+            upsertCmd.Parameters.AddWithValue("@source", source);
+            upsertCmd.Parameters.AddWithValue("@isLocked", isLocked ? 1 : 0);
+            upsertCmd.ExecuteNonQuery();
+
+            output.Add(new SynthesizedComponentDto(type, index, score, source));
+        }
+
+        transaction.Commit();
+        return output;
+    }
+
+    /// <summary>
+    /// Menyusun payload JSON baku StudentGradeSyncPayload untuk dikonsumsi oleh n8n AI Agent.
+    /// </summary>
+    public StudentGradeSyncPayload BuildN8nSyncPayload(int periodId, int classroomId, int subjectId)
+    {
+        var period = academic.GetPeriods().FirstOrDefault(p => p.Id == periodId)
+            ?? throw new InvalidOperationException($"Periode akademik ID {periodId} tidak ditemukan.");
+        var classroom = academic.GetClassrooms(includeInactive: true).FirstOrDefault(c => c.Id == classroomId)
+            ?? throw new InvalidOperationException($"Kelas ID {classroomId} tidak ditemukan.");
+        var subject = academic.GetSubjects(includeInactive: true).FirstOrDefault(s => s.Id == subjectId)
+            ?? throw new InvalidOperationException($"Mata pelajaran ID {subjectId} tidak ditemukan.");
+
+        string yearDigits = Regex.Replace(period.AcademicYear, @"[^0-9]", "");
+        string startYear = yearDigits.Length >= 4 ? yearDigits[..4] : DateTime.Now.Year.ToString(CultureInfo.InvariantCulture);
+        string semCode = string.Equals(period.Semester, "Genap", StringComparison.OrdinalIgnoreCase) ? "2" : "1";
+        string semesterId = $"{startYear}{semCode}";
+
+        var rows = GetRows(periodId, classroomId, subjectId);
+
+        using var connection = database.OpenConnection();
+        var uuidByStudentId = new Dictionary<int, string?>();
+        using (var uuidCmd = connection.CreateCommand())
+        {
+            uuidCmd.CommandText = "SELECT Id, DapodikAnggotaRombelId FROM Students WHERE IsActive = 1;";
+            using var r = uuidCmd.ExecuteReader();
+            while (r.Read())
+                uuidByStudentId[r.GetInt32(0)] = r.IsDBNull(1) ? null : r.GetString(1).Trim();
+        }
+
+        var studentItems = new List<StudentGradeSyncItemDto>(rows.Count);
+        foreach (var row in rows)
+        {
+            int nilaiRapor = row.FinalScore.HasValue
+                ? (int)Math.Round(row.FinalScore.Value, 0, MidpointRounding.AwayFromZero)
+                : 0;
+
+            var components = row.FinalScore.HasValue
+                ? SynthesizeReverseGrades(periodId, classroomId, subjectId, row.StudentId, nilaiRapor)
+                : Array.Empty<SynthesizedComponentDto>();
+
+            var tpComponents = components.Where(c => c.Type == "TP").ToList();
+            string tpDikuasai = string.Empty;
+            string tpPerluPeningkatan = string.Empty;
+
+            if (tpComponents.Count > 0)
+            {
+                int maxTpScore = tpComponents.Max(c => c.Score);
+                int minTpScore = tpComponents.Min(c => c.Score);
+                var mastered = tpComponents.Where(c => c.Score == maxTpScore).Select(c => c.Index).ToList();
+                tpDikuasai = string.Join(",", mastered);
+
+                if (minTpScore < maxTpScore)
+                {
+                    var needsWork = tpComponents
+                        .Where(c => c.Score == minTpScore && !mastered.Contains(c.Index))
+                        .Select(c => c.Index);
+                    tpPerluPeningkatan = string.Join(",", needsWork);
+                }
+            }
+
+            uuidByStudentId.TryGetValue(row.StudentId, out var rawUuid);
+            bool hasUuid = !string.IsNullOrWhiteSpace(rawUuid);
+            bool hasScore = row.FinalScore.HasValue;
+
+            string validationStatus = (hasUuid, hasScore) switch
+            {
+                (true, true) => "VALID",
+                (false, true) => "MISSING_DAPODIK_UUID",
+                (true, false) => "INCOMPLETE_SCORE",
+                _ => "MISSING_UUID_AND_SCORE"
+            };
+
+            studentItems.Add(new StudentGradeSyncItemDto(
+                AnggotaRombelId: rawUuid ?? string.Empty,
+                Nisn: row.StudentNumber ?? string.Empty,
+                NamaSiswa: row.FullName,
+                NilaiRapor: nilaiRapor,
+                Components: components,
+                TpDikuasai: tpDikuasai,
+                TpPerluPeningkatan: tpPerluPeningkatan,
+                ValidationStatus: validationStatus));
+        }
+
+        return new StudentGradeSyncPayload(
+            SemesterId: semesterId,
+            RombelNama: classroom.Name,
+            MapelNama: subject.Name,
+            ExportedAt: DateTimeOffset.Now.ToString("yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture),
+            Students: studentItems);
     }
 
     public IReadOnlyList<LessonMeeting> GetLessonMeetings(
@@ -464,7 +765,201 @@ public sealed class GradeRepository(Database database, AcademicRepository academ
 
         transaction.Commit();
     }
+public sealed record DailySynthesisSummary(
+    int ClassroomId,
+    int SubjectId,
+    int ProcessedStudents,
+    int SkippedStudentsWithoutReportScore,
+    IReadOnlyList<string> MeetingDatesUsed);
 
+public DailySynthesisSummary SynthesizeAndSaveDailyScoresFromReport(
+    int periodId,
+    int classroomId,
+    int subjectId,
+    int? year = null,
+    int? month = null)
+{
+    var rows = GetRows(periodId, classroomId, subjectId);
+
+    // 1. Tentukan daftar tanggal pertemuan mengajar (IsTeachingDay = 1)
+    var teachingDates = new List<DateOnly>();
+    using (var connection = database.OpenConnection())
+    using (var cmd = connection.CreateCommand())
+    {
+        cmd.CommandText =
+            """
+            SELECT DISTINCT MeetingDate
+            FROM LessonMeetings
+            WHERE AcademicPeriodId = @periodId
+              AND ClassroomId = @classroomId
+              AND SubjectId = @subjectId
+              AND IsTeachingDay = 1
+            ORDER BY MeetingDate;
+            """;
+        cmd.Parameters.AddWithValue("@periodId", periodId);
+        cmd.Parameters.AddWithValue("@classroomId", classroomId);
+        cmd.Parameters.AddWithValue("@subjectId", subjectId);
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            teachingDates.Add(DateOnly.ParseExact(reader.GetString(0), "yyyy-MM-dd", CultureInfo.InvariantCulture));
+        }
+    }
+
+    // Jika belum ada jadwal pertemuan di database, inisialisasi bulan berjalan / bulan parameter
+    if (teachingDates.Count == 0)
+    {
+        var now = DateOnly.FromDateTime(DateTime.Today);
+        var generatedMeetings = GetLessonMeetings(periodId, classroomId, subjectId, year ?? now.Year, month ?? now.Month);
+        teachingDates = generatedMeetings
+            .Where(m => m.IsTeachingDay)
+            .Select(m => m.MeetingDate)
+            .ToList();
+    }
+
+    if (teachingDates.Count == 0)
+    {
+        throw new InvalidOperationException("Tidak ditemukan hari efektif mengajar (IsTeachingDay = 1) untuk kelas dan mata pelajaran ini.");
+    }
+
+    // 2. Bangun matriks nilai harian per tanggal berdasarkan hasil SynthesizeReverseGrades
+    var scoresByDate = teachingDates.ToDictionary(
+        d => d,
+        _ => new List<(int StudentId, decimal? Score)>());
+    // Ambil nilai rapor langsung dari Menu Input Rapor (DirectReportGrades) sebagai prioritas utama (Opsi 2)
+    var directReportById = new Dictionary<int, decimal>();
+    var directReportByName = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+    using (var drConn = database.OpenConnection())
+    if (TableExists(drConn, "DirectReportGrades"))
+    {
+        string clsName = "";
+        string subjName = "";
+        string acadYear = "";
+        string semester = "";
+
+        using (var metaCmd = drConn.CreateCommand())
+        {
+            metaCmd.CommandText = """
+                SELECT
+                    (SELECT Name FROM Classrooms WHERE Id = @cid LIMIT 1),
+                    (SELECT Name FROM Subjects WHERE Id = @sid LIMIT 1),
+                    (SELECT AcademicYear FROM AcademicPeriods WHERE Id = @pid LIMIT 1),
+                    (SELECT Semester FROM AcademicPeriods WHERE Id = @pid LIMIT 1);
+                """;
+            metaCmd.Parameters.AddWithValue("@cid", classroomId);
+            metaCmd.Parameters.AddWithValue("@sid", subjectId);
+            metaCmd.Parameters.AddWithValue("@pid", periodId);
+            using var mr = metaCmd.ExecuteReader();
+            if (mr.Read())
+            {
+                clsName = mr.IsDBNull(0) ? "" : mr.GetString(0).Trim();
+                subjName = mr.IsDBNull(1) ? "" : mr.GetString(1).Trim();
+                acadYear = mr.IsDBNull(2) ? "" : mr.GetString(2).Trim();
+                semester = mr.IsDBNull(3) ? "" : mr.GetString(3).Trim();
+            }
+        }
+
+        string digits = new string(clsName.Where(char.IsDigit).ToArray());
+        using var drCmd = drConn.CreateCommand();
+        drCmd.CommandText = """
+            SELECT StudentLocalId, StudentName, FinalScore
+            FROM DirectReportGrades
+            WHERE FinalScore IS NOT NULL
+              AND LOWER(TRIM(SubjectName)) = LOWER(TRIM(@subj))
+              AND LOWER(TRIM(AcademicYear)) = LOWER(TRIM(@year))
+              AND LOWER(TRIM(Semester)) = LOWER(TRIM(@sem))
+              AND (
+                  LOWER(TRIM(ClassroomName)) = LOWER(TRIM(@cls))
+                  OR (@digits <> '' AND LOWER(TRIM(ClassroomName)) = LOWER('kelas ' || @digits))
+                  OR (@digits <> '' AND TRIM(ClassroomName) = @digits)
+              );
+            """;
+        drCmd.Parameters.AddWithValue("@subj", subjName);
+        drCmd.Parameters.AddWithValue("@year", acadYear);
+        drCmd.Parameters.AddWithValue("@sem", semester);
+        drCmd.Parameters.AddWithValue("@cls", clsName);
+        drCmd.Parameters.AddWithValue("@digits", digits);
+
+        using var drReader = drCmd.ExecuteReader();
+        while (drReader.Read())
+        {
+            int localId = drReader.GetInt32(0);
+            string stName = drReader.IsDBNull(1) ? "" : drReader.GetString(1).Trim();
+            decimal score = Convert.ToDecimal(drReader.GetDouble(2));
+            if (localId > 0) directReportById[localId] = score;
+            if (!string.IsNullOrWhiteSpace(stName)) directReportByName[stName] = score;
+        }
+        using (var stCmd = drConn.CreateCommand())
+        {
+            stCmd.CommandText = "SELECT Id, FullName FROM Students WHERE IsActive = 1;";
+            using var stReader = stCmd.ExecuteReader();
+            while (stReader.Read())
+            {
+                int sid = stReader.GetInt32(0);
+                string sname = stReader.IsDBNull(1) ? "" : stReader.GetString(1).Trim();
+                if (!directReportById.ContainsKey(sid) && directReportByName.TryGetValue(sname, out var sc))
+                    directReportById[sid] = sc;
+            }
+        }
+    }
+
+    int processed = 0;
+    int skipped = 0;
+
+    foreach (var row in rows)
+    {
+        // Prioritas 1: Nilai dari Menu Input Rapor Langsung (DirectReportGrades)
+        // Prioritas 2: Fallback ke FinalScore / DailyAverage reguler jika DirectReportGrades kosong
+        decimal? directScore = null;
+        if (directReportById.TryGetValue(row.StudentId, out var byId))
+            directScore = byId;
+
+        decimal? targetScore = directScore ?? row.FinalScore ?? row.DailyAverage;
+        if (!targetScore.HasValue || targetScore.Value <= 0)
+        {
+            skipped++;
+            foreach (var date in teachingDates)
+                scoresByDate[date].Add((row.StudentId, null));
+            continue;
+        }
+
+        int roundedTarget = (int)Math.Round(targetScore.Value, 0, MidpointRounding.AwayFromZero);
+        var components = SynthesizeReverseGrades(periodId, classroomId, subjectId, row.StudentId, roundedTarget);
+        var tpScores = components
+            .Where(c => c.Type == "TP")
+            .OrderBy(c => c.Index)
+            .Select(c => (decimal)c.Score)
+            .ToList();
+
+        if (tpScores.Count == 0)
+            tpScores.Add(roundedTarget);
+
+        // Distribusikan nilai TP secara merata ke tanggal-tanggal pertemuan dan pastikan rata-ratanya presisi
+        for (int i = 0; i < teachingDates.Count; i++)
+        {
+            decimal dailyScore = tpScores[i % tpScores.Count];
+            scoresByDate[teachingDates[i]].Add((row.StudentId, dailyScore));
+        }
+
+        processed++;
+    }
+
+    // 3. Simpan ke SQLite dalam satu transaksi atomik
+    SaveDailyScores(
+        periodId,
+        classroomId,
+        subjectId,
+        scoresByDate.ToDictionary(
+            kv => kv.Key,
+            kv => (IReadOnlyList<(int StudentId, decimal? Score)>)kv.Value));
+
+    return new DailySynthesisSummary(
+        classroomId,
+        subjectId,
+        processed,
+        skipped,
+        teachingDates.Select(d => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)).ToList());
+}
     public void SaveScores(
         int periodId,
         int classroomId,
@@ -579,3 +1074,5 @@ public sealed class GradeRepository(Database database, AcademicRepository academ
         command.Parameters.AddWithValue("@meetingDate", date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
     }
 }
+
+

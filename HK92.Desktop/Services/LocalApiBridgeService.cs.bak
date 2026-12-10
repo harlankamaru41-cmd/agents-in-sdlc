@@ -1,0 +1,211 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using HK92.Desktop.Data;
+
+namespace HK92.Desktop.Services;
+
+public sealed class LocalApiBridgeService : IDisposable
+{
+    private readonly AcademicRepository _academic;
+    private readonly GradeRepository _grades;
+    private readonly int _port;
+    private readonly HttpListener _listener = new();
+    private CancellationTokenSource? _cts;
+    private Task? _listenTask;
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true
+    };
+
+    public LocalApiBridgeService(AcademicRepository academic, GradeRepository grades, int port = 5092)
+    {
+        _academic = academic;
+        _grades = grades;
+        _port = port;
+        _listener.Prefixes.Add($"http://localhost:{_port}/");
+        _listener.Prefixes.Add($"http://127.0.0.1:{_port}/");
+    }
+
+    public void Start()
+    {
+        if (_listener.IsListening) return;
+
+        _cts = new CancellationTokenSource();
+        _listener.Start();
+        _listenTask = Task.Run(() => ListenLoopAsync(_cts.Token));
+    }
+
+    private async Task ListenLoopAsync(CancellationToken token)
+    {
+        while (!token.IsCancellationRequested && _listener.IsListening)
+        {
+            HttpListenerContext context;
+            try
+            {
+                context = await _listener.GetContextAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is HttpListenerException or ObjectDisposedException)
+            {
+                break;
+            }
+
+            _ = Task.Run(() => HandleRequestAsync(context), token);
+        }
+    }
+
+    private async Task HandleRequestAsync(HttpListenerContext context)
+    {
+        var response = context.Response;
+        response.Headers.Add("Access-Control-Allow-Origin", "*");
+        response.Headers.Add("Access-Control-Allow-Methods", "GET, OPTIONS");
+        response.Headers.Add("Access-Control-Allow-Headers", "Content-Type");
+
+        if (string.Equals(context.Request.HttpMethod, "OPTIONS", StringComparison.OrdinalIgnoreCase))
+        {
+            response.StatusCode = 204;
+            response.Close();
+            return;
+        }
+
+        if (!string.Equals(context.Request.HttpMethod, "GET", StringComparison.OrdinalIgnoreCase))
+        {
+            await WriteJsonAsync(response, 405, new { error = "Method Not Allowed. Gunakan GET." }).ConfigureAwait(false);
+            return;
+        }
+
+        string path = context.Request.Url?.AbsolutePath.TrimEnd('/').ToLowerInvariant() ?? string.Empty;
+
+        try
+        {
+            if (path == "/api/health")
+            {
+                var activePeriod = _academic.GetActivePeriod();
+                await WriteJsonAsync(response, 200, new
+                {
+                    status = "OK",
+                    service = "HK92.Desktop Local Bridge API",
+                    port = _port,
+                    active_period = activePeriod is null ? null : new
+                    {
+                        id = activePeriod.Id,
+                        academic_year = activePeriod.AcademicYear,
+                        semester = activePeriod.Semester
+                    }
+                }).ConfigureAwait(false);
+                return;
+            }
+
+            if (path == "/api/metadata")
+            {
+                var activePeriod = _academic.GetActivePeriod();
+                var classrooms = _academic.GetClassrooms().Select(c => new { id = c.Id, name = c.Name });
+                var subjects = _academic.GetSubjects().Select(s => new { id = s.Id, name = s.Name });
+
+                await WriteJsonAsync(response, 200, new
+                {
+                    active_period = activePeriod is null ? null : new
+                    {
+                        id = activePeriod.Id,
+                        academic_year = activePeriod.AcademicYear,
+                        semester = activePeriod.Semester
+                    },
+                    classrooms,
+                    subjects
+                }).ConfigureAwait(false);
+                return;
+            }
+
+            if (path == "/api/grades/export-preview")
+            {
+                var query = context.Request.QueryString;
+
+                int? periodId = int.TryParse(query["periodId"], out var parsedPeriodId)
+                    ? parsedPeriodId
+                    : _academic.GetActivePeriod()?.Id;
+
+                if (periodId is null)
+                {
+                    await WriteJsonAsync(response, 400, new { error = "Periode akademik aktif belum diatur di HK92." }).ConfigureAwait(false);
+                    return;
+                }
+
+                int? classroomId = int.TryParse(query["classroomId"], out var parsedClassId) ? parsedClassId : null;
+                if (classroomId is null && !string.IsNullOrWhiteSpace(query["classroom"]))
+                {
+                    string clsName = query["classroom"]!.Trim();
+                    classroomId = _academic.GetClassrooms()
+                        .FirstOrDefault(c => string.Equals(c.Name.Trim(), clsName, StringComparison.OrdinalIgnoreCase))?.Id;
+                }
+
+                int? subjectId = int.TryParse(query["subjectId"], out var parsedSubjId) ? parsedSubjId : null;
+                if (subjectId is null && !string.IsNullOrWhiteSpace(query["subject"]))
+                {
+                    string subjName = query["subject"]!.Trim();
+                    subjectId = _academic.GetSubjects()
+                        .FirstOrDefault(s => string.Equals(s.Name.Trim(), subjName, StringComparison.OrdinalIgnoreCase))?.Id;
+                }
+
+                if (classroomId is null || subjectId is null)
+                {
+                    await WriteJsonAsync(response, 400, new
+                    {
+                        error = "Parameter kelas dan mata pelajaran wajib diisi dan cocok dengan data HK92.",
+                        hint = "Gunakan ?classroom=VIII-B&subject=Bahasa Indonesia atau ?classroomId=1&subjectId=3. Cek daftar valid di /api/metadata."
+                    }).ConfigureAwait(false);
+                    return;
+                }
+
+                var payload = _grades.BuildN8nSyncPayload(periodId.Value, classroomId.Value, subjectId.Value);
+                await WriteJsonAsync(response, 200, payload).ConfigureAwait(false);
+                return;
+            }
+
+            await WriteJsonAsync(response, 404, new
+            {
+                error = "Endpoint tidak ditemukan.",
+                available_endpoints = new[]
+                {
+                    "GET /api/health",
+                    "GET /api/metadata",
+                    "GET /api/grades/export-preview?classroom={NamaKelas}&subject={NamaMapel}"
+                }
+            }).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            await WriteJsonAsync(response, 500, new { error = ex.Message }).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task WriteJsonAsync(HttpListenerResponse response, int statusCode, object data)
+    {
+        string json = JsonSerializer.Serialize(data, JsonOptions);
+        byte[] buffer = Encoding.UTF8.GetBytes(json);
+        response.StatusCode = statusCode;
+        response.ContentType = "application/json; charset=utf-8";
+        response.ContentLength64 = buffer.Length;
+        await response.OutputStream.WriteAsync(buffer).ConfigureAwait(false);
+        response.Close();
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            _cts?.Cancel();
+            if (_listener.IsListening)
+                _listener.Stop();
+            _listener.Close();
+        }
+        catch
+        {
+            // Abaikan error saat shutdown aplikasi
+        }
+        finally
+        {
+            _cts?.Dispose();
+        }
+    }
+}
