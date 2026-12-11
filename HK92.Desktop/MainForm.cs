@@ -5,6 +5,7 @@ using System.Windows.Forms;
 using HK92.Desktop.Controls;
 using HK92.Desktop.Data;
 using HK92.Desktop.Models;
+using HK92.Desktop.Services;
 using HK92.Desktop.Theme;
 
 namespace HK92.Desktop;
@@ -186,16 +187,17 @@ public sealed class MainForm : Form
         workspace.RowStyles.Add(new RowStyle(SizeType.Absolute, 86));
         workspace.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
-        var header = new TableLayoutPanel
+                var header = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 2,
+            ColumnCount = 3,
             RowCount = 2,
             BackColor = UbuntuTheme.PrimaryBackground,
             Padding = new Padding(28, 18, 28, 4),
             Margin = Padding.Empty
         };
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 182));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 168));
         header.RowStyles.Add(new RowStyle(SizeType.Percent, 60));
         header.RowStyles.Add(new RowStyle(SizeType.Percent, 40));
@@ -205,6 +207,47 @@ public sealed class MainForm : Form
         _pageTitle.ForeColor = UbuntuTheme.TextPrimary;
         _pageTitle.Font = new Font("Segoe UI", 20F, FontStyle.Bold);
         header.Controls.Add(_pageTitle, 0, 0);
+
+        var cloudBackupBtn = new RoundedActionButton
+        {
+            Text = "☁️  Backup Drive",
+            Dock = DockStyle.Fill,
+            CornerRadius = 12,
+            FillColor = Color.FromArgb(25, 118, 210),
+            HoverColor = Color.FromArgb(21, 101, 192),
+            Margin = new Padding(0, 8, 10, 8)
+        };
+        cloudBackupBtn.Click += async (_, _) =>
+        {
+            cloudBackupBtn.Enabled = false;
+            var prevText = cloudBackupBtn.Text;
+            cloudBackupBtn.Text = "⏳  Mengunggah...";
+            try
+            {
+                var driveService = new GoogleDriveSyncService();
+                var res = await driveService.BackupDatabaseAsync();
+                MessageBox.Show(
+                    res.Message,
+                    res.Success ? "Backup Google Drive Berhasil" : "Backup Google Drive Gagal",
+                    MessageBoxButtons.OK,
+                    res.Success ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    $"Terjadi kesalahan saat koneksi ke Google Drive:\n{ex.Message}",
+                    "Error Google Drive",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+            finally
+            {
+                cloudBackupBtn.Text = prevText;
+                cloudBackupBtn.Enabled = true;
+            }
+        };
+        header.Controls.Add(cloudBackupBtn, 1, 0);
+        header.SetRowSpan(cloudBackupBtn, 2);
 
         var quickMenuBtn = new RoundedActionButton
         {
@@ -216,7 +259,7 @@ public sealed class MainForm : Form
             Margin = new Padding(0, 8, 0, 8)
         };
         quickMenuBtn.Click += (_, _) => ShowQuickLauncherPopup(quickMenuBtn);
-        header.Controls.Add(quickMenuBtn, 1, 0);
+        header.Controls.Add(quickMenuBtn, 2, 0);
         header.SetRowSpan(quickMenuBtn, 2);
 
         _periodTitle.Dock = DockStyle.Fill;

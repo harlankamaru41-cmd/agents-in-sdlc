@@ -14,6 +14,7 @@ public sealed class LocalApiBridgeService : IDisposable
     private readonly LessonPlanRepository _lessonPlans;
     private readonly TeacherAssistService _assistService = new();
     private readonly LessonPlanExportService _lessonExportService = new();
+    private readonly GoogleDriveSyncService _driveSync = new();
     private readonly int _port;
     private readonly HttpListener _listener = new();
     private CancellationTokenSource? _cts;
@@ -249,9 +250,55 @@ public sealed class LocalApiBridgeService : IDisposable
                 return;
             }
 
-            if (method == "POST" && path == "/api/lesson-plan/generate")
+                        if (method == "POST" && path == "/api/lesson-plan/generate")
             {
                 await HandleGenerateLessonPlanAsync(context, response).ConfigureAwait(false);
+                return;
+            }
+
+            if (method == "POST" && path == "/api/cloud/backup")
+            {
+                var result = await _driveSync.BackupDatabaseAsync().ConfigureAwait(false);
+                await WriteJsonAsync(response, result.Success ? 200 : 400, new
+                {
+                    status = result.Success ? "SUCCESS" : "FAILED",
+                    message = result.Message,
+                    web_view_link = result.WebViewLink
+                }).ConfigureAwait(false);
+                return;
+            }
+
+            if (method == "POST" && path == "/api/cloud/upload")
+            {
+                using var reader = new StreamReader(context.Request.InputStream, context.Request.ContentEncoding ?? Encoding.UTF8);
+                string body = await reader.ReadToEndAsync().ConfigureAwait(false);
+                string? filePath = null;
+                string? cloudName = null;
+
+                if (!string.IsNullOrWhiteSpace(body))
+                {
+                    using var doc = JsonDocument.Parse(body);
+                    var root = doc.RootElement;
+                    if (root.TryGetProperty("filePath", out var fpProp) && fpProp.ValueKind == JsonValueKind.String)
+                        filePath = fpProp.GetString();
+                    if (root.TryGetProperty("cloudName", out var cnProp) && cnProp.ValueKind == JsonValueKind.String)
+                        cloudName = cnProp.GetString();
+                }
+
+                if (string.IsNullOrWhiteSpace(filePath))
+                {
+                    await WriteJsonAsync(response, 400, new { error = "Parameter 'filePath' wajib diisi." }).ConfigureAwait(false);
+                    return;
+                }
+
+                var result = await _driveSync.UploadFileAsync(filePath, cloudName).ConfigureAwait(false);
+                await WriteJsonAsync(response, result.Success ? 200 : 400, new
+                {
+                    status = result.Success ? "SUCCESS" : "FAILED",
+                    message = result.Message,
+                    file_id = result.FileId,
+                    web_view_link = result.WebViewLink
+                }).ConfigureAwait(false);
                 return;
             }
 
@@ -264,7 +311,7 @@ public sealed class LocalApiBridgeService : IDisposable
                     "GET /api/metadata",
                     "GET /api/grades/export-preview?classroom={NamaKelas}&subject={NamaMapel}",
                     "POST /api/grades/synthesize-daily",
-                    "POST /api/lesson-plan/generate"
+                    "POST /api/lesson-plan/generate", "POST /api/cloud/backup", "POST /api/cloud/upload"
                 }
             }).ConfigureAwait(false);
         }

@@ -10,3 +10,7 @@ Hasil_Publish/
 Publish/
 
 Publish/
+
+# Kredensial OAuth Google Drive
+google_credentials.json
+
